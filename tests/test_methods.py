@@ -63,6 +63,8 @@ def test_one_sentence_then_one_bullet_per_step():
     got = [b.split(":")[0] for b in bullets]
     if not C["llm"] and "- Claude" in got:
         pytest.fail("config/topic.yaml has llm: false, but the methods page still has a Claude bullet; delete it")
+    if not C["llm"] and re.search(r"\bClaude\b", PROSE):
+        pytest.fail("config/topic.yaml has llm: false, but the methods page still mentions Claude; reword it")
     assert got == steps
     assert all(re.search(r"\]\([^)]+\)", b) for b in bullets)
 

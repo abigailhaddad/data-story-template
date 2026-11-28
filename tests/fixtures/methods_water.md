@@ -4,4 +4,4 @@ Notices from the previous week in the Sample Register, a made-up source that shi
 - Screen: [keyword patterns](../src/story/patterns.py), plus a small random sample of what they miss
 - Claude: [prompts, scope, labels, models and cost cap](../config/topic.yaml)
 - Checks: [code that checks each sentence and quote against the source](../src/story/checks.py)
-- Full lists: [every item Claude read each week, its decision and the supporting quote](../lists)
+- Full lists: [every item screened each week, its decision and any supporting quote](../lists)
