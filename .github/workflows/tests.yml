@@ -22,6 +22,6 @@ jobs:
       - name: Dry run without keys (the toy source's sample week)
         run: |
           story --week 2026-11-16 --mode dry-run --out out
-          test -s out/2026-11-16_*.md
+          find out -name '2026-11-16_*.md' ! -name '*.full.md' -size +0 | grep -q .   # the email, not the full list
       - name: Site builds
         run: python scripts/build_site.py --out _site
