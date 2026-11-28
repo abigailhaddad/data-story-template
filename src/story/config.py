@@ -45,6 +45,12 @@ def methods_url(c: dict | None = None) -> str:
     return f"https://github.com/{r}/blob/main/methods/{c['slug']}.md" if r else ""
 
 
+def code_url(c: dict | None = None) -> str:
+    """The footer's Code link: this repository on GitHub, or "" when the repo isn't known."""
+    r = repo(c)
+    return f"https://github.com/{r}" if r else ""
+
+
 def tag(c: dict | None = None) -> str | None:
     """The Buttondown tag to send to, or None for the whole list."""
     c = c or load()

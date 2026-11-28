@@ -18,7 +18,7 @@ buttondown:
 # (https://<you>.github.io/<repo>) or a hub page. Left empty, the footer links to methods/<slug>.md on GitHub,
 # using GITHUB_REPOSITORY (set in Actions) or github_repo below.
 site_url: ""
-github_repo: ""                   # owner/name, only for local runs; Actions supplies it
+github_repo: ""                   # owner/name for the footer's links on local runs; Actions supplies it
 
 # Exact agency-name fixes for the email, when the automatic one (names.py) isn't right.
 agency_names: {}

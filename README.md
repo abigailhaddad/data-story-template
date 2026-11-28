@@ -66,7 +66,7 @@ with `publish_example_from_run` set to the example run's id, and `week`.
   `.github/workflows/deploy.yml` in abigailhaddad/data-stories, set `site_url` to the hub page, make `topic` match
   the Buttondown tag exactly (the hub checks), and switch the methods page's links to full github.com URLs.
 
-Without `site_url`, the footer links to the methods file on GitHub.
+Without `site_url`, the footer links to the methods file on GitHub. Its Code link always points at your repo.
 
 ## Costs
 

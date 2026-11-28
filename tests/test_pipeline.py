@@ -63,7 +63,8 @@ def test_claude_path_with_canned_answers(no_keys, monkeypatch):
     assert "SR-2026-0107" not in b                                       # declined by Claude
     assert "SR-2026-0104" not in b and "full list only (passing mention" in e["full_list"]
     assert "[SR-2026-0109]" in b and m["explored_in_email"] == 1         # explored find, in the normal list
-    assert b.rstrip().endswith("Written with Claude. [How this is made](https://github.com/someone/their-topic/blob/main/methods/water.md)")
+    assert b.rstrip().endswith("Written with Claude. [How this is made](https://github.com/someone/their-topic/blob/main/"
+                               "methods/water.md) · [Code](https://github.com/someone/their-topic)")
     for p in fake_claude.PICKS.values():
         if p["quote"]:
             assert p["quote"] not in b                                    # quotes stay in the full list
@@ -152,7 +153,9 @@ def test_code_only_topic(no_keys, monkeypatch):
     e = run.build(WEEK, use_llm=False)
     b = e["body"]
     assert e["meta"]["mode"] == "code-only" and render.NO_LLM_BANNER not in b
-    assert "Written with Claude" not in b and b.rstrip().endswith("[How this is made](https://github.com/someone/their-topic/blob/main/methods/water.md)")
+    assert "Written with Claude" not in b
+    assert b.rstrip().endswith("\n[How this is made](https://github.com/someone/their-topic/blob/main/methods/water.md)"
+                               " · [Code](https://github.com/someone/their-topic)")
     assert "It requires community water systems to replace lead service lines within 10 years" in b   # the source's own summary
     calls = []
     monkeypatch.setattr("story.send.send", lambda *a, **k: calls.append(a) or {"status": "draft"})

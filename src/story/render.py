@@ -10,7 +10,7 @@ one has a test in tests/test_render.py.
     Proposes enforceable limits for four more PFAS compounds in public water systems.
 
     ---
-    Written with Claude. [How this is made](link)
+    Written with Claude. [How this is made](link) · [Code](link)
 """
 from __future__ import annotations
 
@@ -87,9 +87,12 @@ def standing_lines(now: dict, before: dict) -> list[str]:
     return [v for k, v in now.items() if before.get(k) != v]
 
 
-def footer(any_claude: bool, methods_url: str, slug: str) -> str:
+def footer(any_claude: bool, methods_url: str, slug: str, code_url: str = "") -> str:
+    """One line: 'Written with Claude. [How this is made](…) · [Code](…)'. Code-only topics drop the first sentence;
+    the Code link is left off only when the repo isn't known (a local run with no github_repo)."""
     how = f"[How this is made]({methods_url})" if methods_url else f"How this is made: methods/{slug}.md"
-    return "---\n" + ("Written with Claude. " if any_claude else "") + how
+    code = f" · [Code]({code_url})" if code_url else ""
+    return "---\n" + ("Written with Claude. " if any_claude else "") + how + code
 
 
 def emailed(entries: list[dict], no_llm: bool = False) -> list[dict]:
@@ -98,8 +101,8 @@ def emailed(entries: list[dict], no_llm: bool = False) -> list[dict]:
     return entries if no_llm else [e for e in entries if e["pick"].get("centrality") != "passing" and e["pick"].get("why")]
 
 
-def body(entries: list[dict], *, any_claude: bool, methods_url: str, slug: str, show_labels: bool = False,
-         no_llm: bool = False, standing: list[str] | None = None) -> str:
+def body(entries: list[dict], *, any_claude: bool, methods_url: str, slug: str, code_url: str = "",
+         show_labels: bool = False, no_llm: bool = False, standing: list[str] | None = None) -> str:
     full = sorted(emailed(entries, no_llm), key=key)
     out = [NO_LLM_BANNER] if no_llm else []
     lead = None if no_llm else next((e for e in full if can_lead(e)), None)
@@ -109,7 +112,7 @@ def body(entries: list[dict], *, any_claude: bool, methods_url: str, slug: str, 
     rest = [e for e in full if e is not lead]
     with_label = labels_shown(rest, show_labels)
     out.extend(entry_md(e, with_label) for e in rest)
-    out.append(footer(any_claude, methods_url, slug))
+    out.append(footer(any_claude, methods_url, slug, code_url))
     return "\n\n".join(out) + "\n"
 
 

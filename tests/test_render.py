@@ -21,8 +21,11 @@ def entry(it=None, why="Requires water systems to test for lead every year.", qu
                                                          "consequence": cons, "label": label, "source": source}}
 
 
+CODE = "https://github.com/someone/their-topic"
+
+
 def body(entries, **kw):
-    kw = {"any_claude": True, "methods_url": URL, "slug": "water", **kw}
+    kw = {"any_claude": True, "methods_url": URL, "slug": "water", "code_url": CODE, **kw}
     return render.body(entries, **kw)
 
 
@@ -36,7 +39,7 @@ def week():
 # Links: a short ID, never a whole title
 def test_link_text_is_only_a_short_id():
     texts = re.findall(r"\[([^\]]+)\]\(", body(week()))
-    assert texts and all(re.fullmatch(r"SR-\d+|How this is made", t) for t in texts), texts
+    assert texts and all(re.fullmatch(r"SR-\d+|How this is made|Code", t) for t in texts), texts
 
 
 def test_short_titles_are_plain_text_and_capped():
@@ -140,10 +143,12 @@ def test_agency_names_read_normally():
 # Footer
 def test_footer_is_one_line():
     tail = body(week()).rstrip("\n").split("---\n")[-1]
-    assert tail == f"Written with Claude. [How this is made]({URL})"
+    assert tail == f"Written with Claude. [How this is made]({URL}) · [Code]({CODE})"
     tail = body(week(), any_claude=False).rstrip("\n").split("---\n")[-1]
-    assert tail == f"[How this is made]({URL})"
-    assert body(week()).count("---") == 1
+    assert tail == f"[How this is made]({URL}) · [Code]({CODE})"
+    assert "\n" not in tail and body(week()).count("---") == 1
+    tail = body(week(), code_url="").rstrip("\n").split("---\n")[-1]
+    assert tail == f"Written with Claude. [How this is made]({URL})"   # repo unknown (local run): no Code link
 
 
 # Standing facts only when they change

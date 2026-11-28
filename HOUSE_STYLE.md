@@ -16,7 +16,7 @@ The rules for every email. Each one in the first list has a test in `tests/test_
 - No topic labels unless every item in that email has one.
 - No reader-facing marker for items found outside the usual search. Exploration is internal: full lists, logs and the methods page.
 - Agency names as people say them ("Bureau of Labor Statistics", not "Labor Statistics Bureau").
-- Footer: one line. `Written with Claude. [How this is made](…#how)` for Claude topics; code-only topics drop the first sentence. Details live on the methods page.
+- Footer: one line. `Written with Claude. [How this is made](…#how) · [Code](https://github.com/<owner>/<repo>)` for Claude topics; code-only topics drop the first sentence. The Code link is the topic's own repo. Details live on the methods page.
 - Standing facts (coverage notes and the like) appear only in the edition where they change.
 - No counts in subject lines. `Topic: week of Nov 16`.
 - Long is fine if it's readable.

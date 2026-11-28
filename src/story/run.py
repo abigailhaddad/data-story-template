@@ -135,7 +135,7 @@ def build(start: dt.date, use_llm: bool, cap: float | None = None, items: list[d
         out["standing"] = facts
         out["subject"] = render.subject(c["topic"], start)
         out["body"] = render.body(entries, any_claude=any(e["pick"]["source"] == "claude" for e in entries),
-                                  methods_url=config.methods_url(c), slug=c["slug"],
+                                  methods_url=config.methods_url(c), slug=c["slug"], code_url=config.code_url(c),
                                   show_labels=bool(c.get("show_labels")), no_llm=no_llm,
                                   standing=render.standing_lines(facts, before))
     return out
