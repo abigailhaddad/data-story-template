@@ -15,8 +15,10 @@ spec.loader.exec_module(build_site)
 def test_site_from_posts_and_methods(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", "someone/their-topic")
     root = tmp_path / "repo"
-    shutil.copytree(ROOT / "methods", root / "methods")
-    shutil.copytree(ROOT / "config", root / "config")
+    (root / "methods").mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / "fixtures" / "methods_water.md", root / "methods" / "water.md")
+    (root / "config").mkdir()
+    (root / "config" / "topic.yaml").write_text("")
     (root / "lists").mkdir()
     write_post(root, "Drinking water in the Sample Register", "water", "2026-11-16",
                "Drinking water in the Sample Register: week of Nov 16", "Lead.\n\n---\n[How](https://x/#how)\n",
@@ -37,6 +39,6 @@ def test_site_from_posts_and_methods(tmp_path, monkeypatch):
 
 def test_site_with_no_posts_yet(tmp_path, monkeypatch):
     monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
-    build_site.build(tmp_path / "_site")
+    build_site.build(tmp_path / "_site", tmp_path)
     assert "No editions yet" in (tmp_path / "_site" / "index.html").read_text()
     ET.parse(tmp_path / "_site" / "feed.xml")

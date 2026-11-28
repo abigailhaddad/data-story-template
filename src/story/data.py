@@ -3,7 +3,8 @@
 The toy source reads data/sample/<week>.json, a week of invented notices from a made-up "Sample Register". Any
 other week is empty, so the scheduled run on this template finds nothing and sends nothing.
 
-Whatever your source is, return a list of dicts with these keys (the rest of the pipeline relies on them):
+Whatever your source is, keep the function week(start) and return a list of dicts with these keys (the rest of
+the pipeline relies on them):
 
     id        short identifier, used as the link text ("SR-2026-0101", "H.R. 3741")
     title     the source's title, as given
@@ -24,11 +25,6 @@ from .config import ROOT
 
 SAMPLE = ROOT / "data" / "sample"
 FIELDS = ("id", "title", "agency", "date", "url", "summary", "text", "actions")
-
-
-def last_full_week(today: dt.date) -> dt.date:
-    """The Monday of the last Monday-Sunday week that has ended."""
-    return today - dt.timedelta(days=today.weekday() + 7)
 
 
 def week(start: dt.date) -> list[dict]:

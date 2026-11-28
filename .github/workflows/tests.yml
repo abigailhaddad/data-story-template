@@ -25,3 +25,19 @@ jobs:
           find out -name '2026-11-16_*.md' ! -name '*.full.md' -size +0 | grep -q .   # the email, not the full list
       - name: Site builds
         run: python scripts/build_site.py --out _site
+
+  # The edits a newcomer makes (new slug, newsletter name, a tag, Claude off, new screen terms, a new data source)
+  # must not break the template's tests, and the topic tests must hold for that config too.
+  customized:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/ci/mutate_topic.py
+      - run: pip install -e ".[test]"
+      - run: pytest -q
+      - name: Quiet week with the new source runs cleanly
+        run: story --week 2026-11-16 --mode dry-run --out out

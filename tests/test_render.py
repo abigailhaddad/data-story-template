@@ -161,3 +161,11 @@ def test_no_llm_build_is_labelled():
 def test_subject_has_no_counts():
     s = render.subject("Drinking water", dt.date(2026, 11, 16))
     assert s == "Drinking water: week of Nov 16"
+
+
+def test_lead_item_is_not_repeated_below_and_empty_sections_lose_their_heading():
+    b = body(week())
+    assert b.count("[SR-1]") == 1
+    only = body([entry(item("SR-1"), cons=3)])
+    assert only.count("[SR-1]") == 1 and "**" not in only
+    assert only.split("\n\n")[1].startswith("---")   # lead, then straight to the footer

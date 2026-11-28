@@ -18,6 +18,14 @@ class R:
         return self._b
 
 
+@pytest.fixture(autouse=True)
+def fixture_root(monkeypatch, tmp_path):
+    """The checker looks for methods/<slug>.md under the repo root; point it at one made for the fixture config."""
+    (tmp_path / "methods").mkdir()
+    (tmp_path / "methods" / f"{check_setup.config.load()['slug']}.md").write_text("x")
+    monkeypatch.setattr(check_setup.config, "ROOT", tmp_path)
+
+
 @pytest.fixture
 def env(monkeypatch):
     monkeypatch.setenv("BUTTONDOWN_API_KEY", "bd-secret")

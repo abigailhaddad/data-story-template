@@ -5,6 +5,7 @@ The rules for every email. Each one in the first list has a test in `tests/test_
 ## The email
 
 - Lead: one or two plain sentences on the most significant item. Procedural steps ("received", "placed on the calendar"), routine paperwork and meetings can't lead. Neither can anything found by exploration.
+- The lead item doesn't appear again below. The lead carries its linked ID and the what-it-does sentence; a section left empty loses its heading.
 - Entries: the item's short ID as the link, then the agency, date and what happened, then one plain sentence saying what it does.
 - Never link a whole title. Show short or proper titles as plain text, up to about 90 characters.
 - No short title, no title. For an official "A bill to…" / "To amend…" title, or any long descriptive one, show the ID, source and date, then the sentence. A cut-off official title just repeats the sentence.

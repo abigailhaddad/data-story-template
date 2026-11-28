@@ -30,6 +30,11 @@ def today() -> dt.date:
     return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)).date()   # US Eastern, near enough
 
 
+def last_full_week(day: dt.date) -> dt.date:
+    """The Monday of the last Monday-Sunday week that has ended."""
+    return day - dt.timedelta(days=day.weekday() + 7)
+
+
 def output(**kw) -> None:
     """Tell the workflow what happened (GITHUB_OUTPUT), so it commits only what it should."""
     path = os.environ.get("GITHUB_OUTPUT")
@@ -165,7 +170,7 @@ def main(argv=None) -> int:
     ap.add_argument("--cap", type=float, default=None, help="dollar cap on Claude calls for this run")
     a = ap.parse_args(argv)
     c = config.load()
-    start = dt.date.fromisoformat(a.week) if a.week else data.last_full_week(today())
+    start = dt.date.fromisoformat(a.week) if a.week else last_full_week(today())
     if start.weekday() != 0:
         ap.error("--week must be a Monday")
     if today() <= start + dt.timedelta(days=6):

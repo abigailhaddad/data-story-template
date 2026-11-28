@@ -1,0 +1,81 @@
+# The config the template's own tests run against (tests/conftest.py sets STORY_CONFIG to this file). It is a copy
+# of the toy topic, so editing config/topic.yaml for your topic never breaks those tests. Leave it alone.
+
+# --- names -------------------------------------------------------------------
+slug: water                       # folder and file names: methods/<slug>.md, posts/<slug>/<week>.md
+topic: Drinking water in the Sample Register   # starts every subject line
+newsletter: ""                    # your Buttondown newsletter's name; Check setup confirms the key belongs to it
+
+# --- where it sends ----------------------------------------------------------
+buttondown:
+  # A tag name sends only to subscribers with that tag (needs Buttondown's paid Tags add-on), through topic-mail.
+  # null sends to the whole list, for a newsletter that carries one topic.
+  tag: null
+  # When the tag doesn't exist, scripts/check_setup.py --create-tag makes it with these settings.
+  tag_public_description: "Weekly: drinking-water notices from the Sample Register."
+
+# Footer link ("How this is made"). Set site_url to where the methods page is hosted: your GitHub Pages site
+# (https://<you>.github.io/<repo>) or a hub page. Left empty, the footer links to methods/<slug>.md on GitHub,
+# using GITHUB_REPOSITORY (set in Actions) or github_repo below.
+site_url: ""
+github_repo: ""                   # owner/name, only for local runs; Actions supplies it
+
+# Exact agency-name fixes for the email, when the automatic one (names.py) isn't right.
+agency_names: {}
+#  "Indian Health Service Office": "Indian Health Service"
+
+# --- Claude ------------------------------------------------------------------
+# false makes this a code-only topic: no Claude calls, every sentence comes from the source's own fields, and the
+# footer drops "Written with Claude".
+llm: true
+models:
+  screen: claude-haiku-5-5
+  pick: claude-sonnet-5-5
+prices_per_million_tokens:        # dollars per million tokens, for the cap; keep in step with Anthropic's price list
+  claude-haiku-5-5: {input: 0.1, output: 0.5}
+  claude-sonnet-5-5: {input: 2.0, output: 10.0}
+weekly_cap_usd: 1.0               # hard cap per run; STORY_WEEKLY_CAP_USD overrides it
+
+# The closed label set. Claude may use only these. The email shows labels only when show_labels is true AND every
+# item in that email has one.
+labels:
+  - Lead and pipes
+  - PFAS and contaminants
+  - Utilities and funding
+  - Other
+show_labels: false
+
+scope: |
+  The list is "Drinking water in the Sample Register": notices about the safety of public drinking water. In scope:
+  limits on contaminants in tap water (lead, PFAS, nitrates, bacteria), lead service line replacement, testing and
+  reporting rules for water utilities, and funding for drinking-water systems. Out of scope: recreational water
+  quality, bottled-water labeling, wastewater and stormwater permits, and irrigation.
+negatives: |
+  Examples that are NOT in scope (include=false): a notice on beach swimming advisories; a rule on bottled-water
+  labels; a stormwater permit for a highway project; a "water" mentioned only in a building-code citation.
+
+screen_system: |
+  You screen notices for a weekly email. {scope} Say relevant=false only when the notice plainly has nothing to do
+  with this scope; when unsure, say true.
+pick_system: |
+  You choose and explain items for a weekly email. {scope}
+
+  {negatives}
+
+  When a notice is only adjacent to the scope, set include=false. Write the sentence in plain words, as facts about
+  what the notice does, starting with a verb, without naming the issuing agency. The quote must be copied exactly
+  from the notice text given.
+
+screen_fields:
+  relevant: True unless the notice plainly has nothing to do with the scope
+  reason: A few words on why
+pick_fields:
+  label: The one label from the list that fits best.
+  centrality: "main: the notice's own subject is in scope. substantial: a distinct, significant part is.
+    passing: one provision or a mention."
+  what_it_does: "One plain sentence of at most 20 words saying what the notice does, leading with the verb:
+    'Requires utilities to replace lead service lines within 10 years'. Don't repeat the title or name the
+    issuing agency. Use only names and numbers that appear in the notice."
+  quote: 8 to 30 consecutive words copied exactly from the notice text that support the sentence.
+  consequence: "3: binding rule or major new requirement; 2: proposal, guidance or open comment request;
+    1: routine (meeting, paperwork, single grant)"

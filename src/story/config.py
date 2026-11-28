@@ -8,12 +8,19 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-PATH = ROOT / "config" / "topic.yaml"
+REAL = ROOT / "config" / "topic.yaml"
+# STORY_CONFIG points the code at another config file; the template's own tests use tests/fixtures/topic.yaml, so
+# editing config/topic.yaml never breaks them.
+PATH = Path(os.environ.get("STORY_CONFIG") or REAL)
 
 
 @lru_cache(maxsize=1)
 def load() -> dict:
-    c = yaml.safe_load(PATH.read_text(encoding="utf-8"))
+    return load_file(PATH)
+
+
+def load_file(path: Path) -> dict:
+    c = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     for k in ("scope", "negatives", "screen_system", "pick_system"):
         c[k] = (c.get(k) or "").strip()
     c["screen_system"] = c["screen_system"].replace("{scope}", c["scope"])

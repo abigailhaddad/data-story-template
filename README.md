@@ -79,6 +79,10 @@ Without `site_url`, the footer links to the methods file on GitHub.
 
 ## Quality
 
+`pytest -m "not topic"` checks the template's machinery against its own fixtures (`tests/fixtures/`,
+`tests/fixture_story.py`), so editing your config, screen, actions or data source can't break it; the weekly run
+gates on these. `pytest -m topic` checks your files, and the Tests workflow runs everything on each push:
+
 - `tests/test_recall.py`: every known positive passes the screen and every named negative fails it.
 - **Actions → Eval**: Claude over the recall set and the negatives that reach it. Red if anything goes the wrong way.
 - Exploration: each week a seeded sample of items the screen missed gets the same classification. Terms that keep

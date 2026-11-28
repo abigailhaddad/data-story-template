@@ -4,10 +4,13 @@ counts or copied keyword lists."""
 import re
 from pathlib import Path
 
+import pytest
+
 from story import config, patterns
 
+pytestmark = pytest.mark.topic   # reads this repo's own config and methods page, not the test fixtures
 ROOT = Path(__file__).resolve().parents[1]
-C = config.load()
+C = config.load_file(config.REAL)
 PAGE = ROOT / "methods" / f"{C['slug']}.md"
 TEXT = PAGE.read_text()
 PROSE = re.sub(r"\]\([^)]*\)", "]", TEXT)   # link targets aside
@@ -57,7 +60,10 @@ def test_one_sentence_then_one_bullet_per_step():
     if not C["llm"]:
         steps.remove("- Claude")
     bullets = paras[1].split("\n")
-    assert [b.split(":")[0] for b in bullets] == steps
+    got = [b.split(":")[0] for b in bullets]
+    if not C["llm"] and "- Claude" in got:
+        pytest.fail("config/topic.yaml has llm: false, but the methods page still has a Claude bullet; delete it")
+    assert got == steps
     assert all(re.search(r"\]\([^)]+\)", b) for b in bullets)
 
 
@@ -71,6 +77,6 @@ def test_every_link_points_at_a_file_in_this_repo():
         assert path.exists(), f"methods link to a missing file: {target}"
 
 
-def test_links_cover_the_config_screen_checks_and_lists():
-    for f in ("config/topic.yaml", "src/story/patterns.py", "src/story/checks.py", "lists"):
+def test_links_cover_the_screen_checks_lists_and_claude_settings():
+    for f in ("src/story/patterns.py", "src/story/checks.py", "lists") + (("config/topic.yaml",) if C["llm"] else ()):
         assert f in TEXT

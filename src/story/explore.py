@@ -31,9 +31,10 @@ def broad_terms(item: dict) -> list[str]:
     return [k for k, rx in EXPLORE_RX.items() if rx.search(text)]
 
 
-def sample(missed: list[dict], week: str, n_explore: int = patterns.EXPLORE_SAMPLE,
-           n_control: int = patterns.CONTROL_SAMPLE) -> list[dict]:
+def sample(missed: list[dict], week: str, n_explore: int | None = None, n_control: int | None = None) -> list[dict]:
     """[{'item', 'tier': 'explore'|'control', 'broad_terms'}], the same every time for a given week."""
+    n_explore = patterns.EXPLORE_SAMPLE if n_explore is None else n_explore
+    n_control = patterns.CONTROL_SAMPLE if n_control is None else n_control
     rng = random.Random(f"explore-{week}")
     missed = sorted(missed, key=lambda it: it["id"])
     tagged = [(it, broad_terms(it)) for it in missed]

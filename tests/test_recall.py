@@ -10,7 +10,11 @@ this passes.
 import json
 from pathlib import Path
 
+import pytest
+
 from story.screen import passes
+
+pytestmark = pytest.mark.topic   # your screen against your fixtures
 
 FIX = Path(__file__).parent / "fixtures"
 RECALL = json.loads((FIX / "recall.json").read_text())
