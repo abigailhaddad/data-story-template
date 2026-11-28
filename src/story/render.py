@@ -17,8 +17,14 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from . import actions
+from . import actions, config
 from .names import readable
+
+
+def text(key: str) -> str:
+    """Fixed reader wording, from the text: section of config/topic.yaml."""
+    return config.load()["text"][key]
+
 
 TITLE_MAX = 90
 LEAD_MIN_RANK = 2   # an item whose biggest step ranks lower (paperwork, meetings, procedural lines) can't lead
@@ -28,7 +34,7 @@ BOILERPLATE = re.compile(r"^(?:Agency Information Collection Activities; (?:Subm
                          r"Notice of Request for (?:Approval|Extension)[^;]*; )", re.I)
 # Official descriptive titles ("A bill to ...", "To amend ...") say what the item does, badly: show none.
 DESCRIPTIVE = re.compile(r"^(?:A bill|An act|A joint resolution|A resolution|To) ", re.I)
-NO_LLM_BANNER = "**Test build without Claude: these are keyword matches, not picks. Not for sending.**"
+NO_LLM_BANNER = text("no_llm_banner")
 
 
 def esc(s: str) -> str:
@@ -64,7 +70,7 @@ def lead_md(entry: dict) -> str:
     it, why = entry["item"], entry["pick"]["why"]
     who = readable(it.get("agency") or "")
     who = who if who.lower().startswith("the ") else f"the {who}"
-    return f"{who[0].upper()}{who[1:]} issued {link(it)} this week. It {why[0].lower()}{why[1:]}"
+    return text("lead").format(who=f"{who[0].upper()}{who[1:]}", link=link(it), what=f"{why[0].lower()}{why[1:]}")
 
 
 def labels_shown(entries: list[dict], show: bool) -> bool:
@@ -88,11 +94,12 @@ def standing_lines(now: dict, before: dict) -> list[str]:
 
 
 def footer(any_claude: bool, methods_url: str, slug: str, code_url: str = "") -> str:
-    """One line: 'Written with Claude. [How this is made](…) · [Code](…)'. Code-only topics drop the first sentence;
-    the Code link is left off only when the repo isn't known (a local run with no github_repo)."""
-    how = f"[How this is made]({methods_url})" if methods_url else f"How this is made: methods/{slug}.md"
-    code = f" · [Code]({code_url})" if code_url else ""
-    return "---\n" + ("Written with Claude. " if any_claude else "") + how + code
+    """One line: written_with_claude, then [how_made](…) · [code](…) (config/topic.yaml, text:). Code-only topics
+    drop the first sentence; the Code link is left off only when the repo isn't known (a local run with no
+    github_repo)."""
+    how = f"[{text('how_made')}]({methods_url})" if methods_url else text("how_made_no_link").format(slug=slug)
+    code = f" · [{text('code')}]({code_url})" if code_url else ""
+    return "---\n" + (text("written_with_claude") if any_claude else "") + how + code
 
 
 def emailed(entries: list[dict], no_llm: bool = False) -> list[dict]:
@@ -121,4 +128,4 @@ def week_label(start: dt.date) -> str:
 
 
 def subject(topic: str, start: dt.date) -> str:
-    return f"{topic}: week of {week_label(start)}"
+    return text("subject").format(topic=topic, week=week_label(start))

@@ -21,6 +21,7 @@ import markdown
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from story import config  # noqa: E402
+from story.render import text  # noqa: E402   fixed wording: config/topic.yaml, text:
 
 CSS = """
 :root{--bg:#fdfdfb;--fg:#1d1d1b;--muted:#5d5d58;--link:#1f5f8b;--rule:#ddd}
@@ -64,9 +65,9 @@ def edition_label(p: dict) -> str:
     week = dt.date.fromisoformat(p["week"])
     if p.get("example") == "true":
         end = week + dt.timedelta(days=6)
-        return f"Week of {week:%b} {week.day}–{end:%b} {end.day}"
+        return text("site_edition_example").format(start=f"{week:%b} {week.day}", end=f"{end:%b} {end.day}")
     sent = dt.datetime.fromisoformat(p["sent_at"].replace("Z", "+00:00"))
-    return f"Sent {sent:%B} {sent.day}, {sent.year}"
+    return text("site_edition_sent").format(date=f"{sent:%B} {sent.day}, {sent.year}")
 
 
 def build(out: Path, root: Path = ROOT) -> list[Path]:
@@ -87,9 +88,9 @@ def build(out: Path, root: Path = ROOT) -> list[Path]:
         (d / "index.html").write_text(page(p["subject"], body, "../feed.xml"), encoding="utf-8")
         written.append(d / "index.html")
     items = "".join(f'<li><a href="{p["week"]}/">{html.escape(p["subject"])}</a> '
-                    f'<span class="meta">{edition_label(p)}</span></li>' for p in posts) or "<li>No editions yet.</li>"
-    index = (f'<h1>{html.escape(c["topic"])}</h1><p class="meta"><a href="feed.xml">RSS</a></p>'
-             f'<h2>Editions</h2><ul>{items}</ul><h2 id="how">How this is made</h2>{how}')
+                    f'<span class="meta">{edition_label(p)}</span></li>' for p in posts) or f"<li>{text('site_no_editions')}</li>"
+    index = (f'<h1>{html.escape(c["topic"])}</h1><p class="meta"><a href="feed.xml">{text("site_rss")}</a></p>'
+             f'<h2>{text("site_editions")}</h2><ul>{items}</ul><h2 id="how">{text("how_made")}</h2>{how}')
     (out / "index.html").write_text(page(c["topic"], index), encoding="utf-8")
     written.append(out / "index.html")
     rss_items = "".join(

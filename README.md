@@ -38,7 +38,8 @@ Before any secrets exist, the scheduled run prints a notice and stops. It doesn'
 
 - `src/story/data.py`: replace the toy source. The docstring lists the fields the rest of the code needs.
 - `config/topic.yaml`: slug, topic name, Buttondown tag (or none), footer link, the Claude prompts, scope, labels,
-  models and the cost cap. Prompts live here, not in Python.
+  models, the cost cap, and the email's and site's fixed wording (`text:`). Prompts and wording live here, not in
+  Python.
 - `src/story/patterns.py`: the keyword screen and the looser exploration terms.
 - `src/story/actions.py`: how your source's action wording turns into plain English.
 - `methods/<slug>.md`: rename it to match the slug and rewrite the one sentence. Keep the bullets as links.
