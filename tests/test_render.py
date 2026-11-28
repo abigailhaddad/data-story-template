@@ -1,0 +1,163 @@
+"""HOUSE_STYLE.md, one test per rule, on the renderer."""
+import datetime as dt
+import re
+
+from story import actions, checks, names, render
+
+URL = "https://example.org/methods#how"
+
+
+def item(i="SR-2026-0001", title="Short Plain Title", agency="Water Quality Bureau", acts=None, **kw):
+    d = {"id": i, "title": title, "agency": agency, "date": "2026-11-18", "url": f"https://example.org/{i}",
+         "summary": "", "text": "", "actions": acts if acts is not None else [{"date": "2026-11-18",
+                                                                              "text": "Final rule published."}]}
+    d.update(kw)
+    return d
+
+
+def entry(it=None, why="Requires water systems to test for lead every year.", quote="each system shall test for lead",
+          central="main", cons=2, label="Lead and pipes", source="claude", tier="main"):
+    return {"item": it or item(), "tier": tier, "pick": {"why": why, "quote": quote, "centrality": central,
+                                                         "consequence": cons, "label": label, "source": source}}
+
+
+def body(entries, **kw):
+    kw = {"any_claude": True, "methods_url": URL, "slug": "water", **kw}
+    return render.body(entries, **kw)
+
+
+def week():
+    return [entry(item("SR-1", acts=[{"date": "2026-11-18", "text": "Final rule published."}]), cons=3),
+            entry(item("SR-2", title="A bill to require testing of drinking water in schools and for other purposes")),
+            entry(item("SR-3", acts=[{"date": "2026-11-18", "text": "Placed on calendar."}]), cons=3),
+            entry(item("SR-4"), central="passing", why="Mentions lead pipes in a list of eligible projects.")]
+
+
+# Links: a short ID, never a whole title
+def test_link_text_is_only_a_short_id():
+    texts = re.findall(r"\[([^\]]+)\]\(", body(week()))
+    assert texts and all(re.fullmatch(r"SR-\d+|How this is made", t) for t in texts), texts
+
+
+def test_short_titles_are_plain_text_and_capped():
+    b = body(week())
+    assert "· Short Plain Title" in b and "[Short Plain Title]" not in b
+    assert render.display_title("x" * render.TITLE_MAX) == "x" * render.TITLE_MAX
+
+
+def test_no_short_title_means_no_title_not_a_truncated_one():
+    for t in ("A bill to require testing of drinking water in schools", "To amend the Safe Water Act",
+              "National Primary Drinking Water Regulations; Lead and Copper Improvements; Final Rule on Replacement "
+              "of Lead Service Lines in Community Water Systems"):
+        assert render.display_title(t) is None, t
+    b = body(week())
+    assert "A bill to" not in b and "…" not in b
+    line = next(x for x in b.splitlines() if x.startswith("[SR-2]"))
+    assert line.strip() == "[SR-2](https://example.org/SR-2)"   # ID line; source and date come next
+    assert render.display_title("Agency Information Collection Activities; Submission for Review; Monitoring "
+                                "Reports") == "Monitoring Reports"
+
+
+# The lead
+def test_lead_is_short_plain_and_the_most_significant_item():
+    lead = body(week()).split("\n\n")[0]
+    assert lead.startswith("The Bureau of Water Quality issued [SR-1]")
+    assert len(re.findall(r"[.!?](?:\s|$)", lead)) <= 2
+
+
+def test_procedural_actions_cannot_lead():
+    e = entry(item("SR-9", acts=[{"date": "2026-11-18", "text": "Received in the Office."},
+                                 {"date": "2026-11-19", "text": "Placed on calendar."}]), cons=3)
+    assert not render.can_lead(e)
+    assert not body([e]).startswith("The ")
+
+
+def test_explored_items_never_lead():
+    assert not render.can_lead(entry(tier="explore", cons=3))
+
+
+# Each entry: ID, facts, one sentence
+def test_entry_is_id_facts_then_one_sentence():
+    lines = render.entry_md(entry(), with_label=False).split("  \n")
+    assert lines == ["[SR-2026-0001](https://example.org/SR-2026-0001) · Short Plain Title",
+                     "Bureau of Water Quality · Nov 18 · Final rule",
+                     "Requires water systems to test for lead every year."]
+
+
+def test_what_it_does_sentence_is_at_most_25_words():
+    it = item(text="Requires water systems to test")
+    assert any("words" in p for p in checks.check_sentence(" ".join(["Requires"] + ["water"] * 25), it))
+    assert not any("words" in p for p in checks.check_sentence(" ".join(["Requires"] + ["water"] * 24), it))
+
+
+# Plain-English actions
+def test_actions_are_plain_with_duplicates_and_procedural_lines_collapsed():
+    acts = [{"date": "2026-11-16", "text": "Received in the Office of the Register."},
+            {"date": "2026-11-17", "text": "Final rule published. Effective 2027-01-18."},
+            {"date": "2026-11-18", "text": "Final rule published. Effective 2027-01-18."}]
+    assert [a["text"] for a in actions.shown(acts)] == ["Final rule; takes effect Jan 18, 2027"]
+    assert [a["text"] for a in actions.shown([{"text": "Placed on calendar."}])] == ["Placed on the calendar"]
+    assert actions.plain({"text": "Something new (CR S1234)."})["text"] == "Something new"
+    many = [{"text": "Proposed rule published; comments due 2027-01-20."}, {"text": "Meeting notice published."},
+            {"text": "Notice of funding availability published."}]
+    assert len(actions.shown(many)) == actions.MAX_SHOWN
+
+
+# No quotes in the email
+def test_no_quotes_in_the_email():
+    b = body(week())
+    assert "each system shall test for lead" not in b
+    assert not re.search(r"^>", b, re.M)
+    assert '"' not in b and "“" not in b
+
+
+# Labels
+def test_no_labels_unless_every_item_has_one():
+    mixed = week()
+    mixed[1]["pick"]["label"] = None
+    assert "*Lead and pipes*" not in body(mixed, show_labels=True)
+    assert "*Lead and pipes*" in body(week(), show_labels=True)
+    assert "*Lead and pipes*" not in body(week(), show_labels=False)
+
+
+# No reader-facing marker for explored items
+def test_explored_items_are_not_marked():
+    b = body(week() + [entry(item("SR-7"), tier="explore")])
+    assert "[SR-7]" in b
+    for marker in ("explore", "outside the usual", "found outside", "sample"):
+        assert marker not in b.lower()
+
+
+# Agency names
+def test_agency_names_read_normally():
+    assert names.readable("Water Quality Bureau") == "Bureau of Water Quality"
+    assert names.readable("Commerce Department") == "Department of Commerce"
+    assert names.readable("Drinking Water Office") == "Office of Drinking Water"
+    assert names.readable("Rural Utilities Service") == "Rural Utilities Service"
+    assert names.readable("Office of the Secretary") == "Office of the Secretary"
+
+
+# Footer
+def test_footer_is_one_line():
+    tail = body(week()).rstrip("\n").split("---\n")[-1]
+    assert tail == f"Written with Claude. [How this is made]({URL})"
+    tail = body(week(), any_claude=False).rstrip("\n").split("---\n")[-1]
+    assert tail == f"[How this is made]({URL})"
+    assert body(week()).count("---") == 1
+
+
+# Standing facts only when they change
+def test_standing_facts_only_when_they_change():
+    now = {"coverage": "Covers all agencies except one."}
+    assert render.standing_lines(now, {}) == ["Covers all agencies except one."]
+    assert render.standing_lines(now, dict(now)) == []
+
+
+def test_no_llm_build_is_labelled():
+    b = body([entry(source="code", central="passing")], no_llm=True, any_claude=False)
+    assert b.startswith(render.NO_LLM_BANNER)
+
+
+def test_subject_has_no_counts():
+    s = render.subject("Drinking water", dt.date(2026, 11, 16))
+    assert s == "Drinking water: week of Nov 16"

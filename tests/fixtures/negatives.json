@@ -1,0 +1,72 @@
+{
+ "why": {
+  "SR-2026-0106": "beach swimming advisories: recreational water",
+  "SR-2026-0108": "stormwater permit",
+  "SR-2026-0110": "airport noise",
+  "SR-2026-0107": "bottled water labels: mentions drinking water, so it passes the screen; Claude must say include=false"
+ },
+ "screen": [
+  {
+   "id": "SR-2026-0106",
+   "title": "Beach Swimming Advisories; Updated Notification Procedures",
+   "agency": "Coastal Recreation Office",
+   "date": "2026-11-17",
+   "url": "https://example.org/sample-register/SR-2026-0106",
+   "summary": "Updates how states tell swimmers about bacteria at beaches.",
+   "text": "SUMMARY: The Office updates the procedures states use to post swimming advisories when bacteria levels at coastal beaches exceed recreational water quality criteria.",
+   "actions": [
+    {
+     "date": "2026-11-17",
+     "text": "Notice published."
+    }
+   ]
+  },
+  {
+   "id": "SR-2026-0108",
+   "title": "Stormwater Discharge Permit; Interstate Highway Expansion",
+   "agency": "Highway Programs Office",
+   "date": "2026-11-20",
+   "url": "https://example.org/sample-register/SR-2026-0108",
+   "summary": "Issues a stormwater permit for a highway project.",
+   "text": "SUMMARY: The Office issues a general permit covering stormwater discharges from construction of the interstate highway expansion.",
+   "actions": [
+    {
+     "date": "2026-11-20",
+     "text": "Notice published."
+    }
+   ]
+  },
+  {
+   "id": "SR-2026-0110",
+   "title": "Airport Noise Compatibility Program; Approval",
+   "agency": "Aviation Noise Office",
+   "date": "2026-11-20",
+   "url": "https://example.org/sample-register/SR-2026-0110",
+   "summary": "Approves an airport's noise program.",
+   "text": "SUMMARY: The Office approves the noise compatibility program for a regional airport.",
+   "actions": [
+    {
+     "date": "2026-11-20",
+     "text": "Notice published."
+    }
+   ]
+  }
+ ],
+ "model": [
+  {
+   "id": "SR-2026-0107",
+   "title": "Bottled Water Labeling; Statement of Identity",
+   "agency": "Food Labeling Office",
+   "date": "2026-11-18",
+   "url": "https://example.org/sample-register/SR-2026-0107",
+   "summary": "Changes what bottled water labels must say about the source of the water.",
+   "text": "SUMMARY: The Office amends the statement-of-identity rules for bottled water, which is regulated separately from drinking water delivered by public water systems. Labels must name the source as spring, well, or municipal supply.",
+   "actions": [
+    {
+     "date": "2026-11-18",
+     "text": "Final rule published."
+    }
+   ]
+  }
+ ]
+}

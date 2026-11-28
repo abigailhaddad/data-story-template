@@ -1,0 +1,49 @@
+# Publishes posts/ and methods/ as a small site with an RSS feed (scripts/build_site.py) on GitHub Pages.
+# Off until you turn it on: Settings -> Pages -> Source: GitHub Actions, then set the repository variable
+# PAGES_ENABLED to "true" and site_url in config/topic.yaml to the Pages address.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ["posts/**", "methods/**", "scripts/build_site.py"]
+  workflow_run:            # the weekly run's own commits don't trigger push events, so rebuild after it
+    workflows: ["Weekly email"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python scripts/build_site.py --out _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

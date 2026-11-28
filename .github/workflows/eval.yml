@@ -1,0 +1,32 @@
+# By hand: run Claude over the recall set and named negatives in tests/fixtures (src/story/evaluate.py).
+# Small, capped spend; the result is in the log and the run's artifact. Red means something went the wrong way.
+name: Eval
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[test]"
+      - run: pytest -q
+      - run: story-eval --out out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-${{ github.run_id }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 90

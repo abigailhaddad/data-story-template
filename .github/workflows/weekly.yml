@@ -1,0 +1,111 @@
+# The weekly email. Stages: load (src/story/data.py) -> keyword screen (patterns.py) -> Claude screen and pick
+# (models, prompts and the cost cap in config/topic.yaml) -> code checks -> render -> send.
+#
+# Secrets: BUTTONDOWN_API_KEY, ANTHROPIC_API_KEY (Claude topics), PREVIEW_TO (the address for example copies).
+# None of them is ever printed. Until BUTTONDOWN_API_KEY (and, for a Claude topic, ANTHROPIC_API_KEY) are set, the
+# scheduled run prints a notice and stops: it does nothing and doesn't fail.
+# A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
+# posts/ and lists/ are committed only after a real send or a published example.
+name: Weekly email
+
+on:
+  schedule:
+    - cron: "0 14 * * 1"   # Mondays 14:00 UTC, for the previous Monday-Sunday
+  workflow_dispatch:
+    inputs:
+      week:
+        description: "Monday the week starts (blank = last full week)"
+        required: false
+      mode:
+        description: "dry-run writes files only; draft saves a Buttondown draft; send emails subscribers"
+        type: choice
+        options: [dry-run, draft, send]
+        default: dry-run
+      example:
+        description: "Example: a draft labelled [Example] plus a test copy to the PREVIEW_TO secret only (overrides mode)"
+        type: boolean
+        default: false
+      publish_example_from_run:
+        description: "Run id of an approved example run: publish its email to posts/ exactly as approved. Emails no one. Needs week."
+        required: false
+
+permissions:
+  actions: read     # download an approved example's artifact
+  contents: write   # commit posts/, lists/ and the exploration log
+  issues: write     # screen proposals (never edits patterns.py)
+
+concurrency:
+  group: weekly-email
+  cancel-in-progress: false
+
+jobs:
+  week:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PREVIEW_TO: ${{ secrets.PREVIEW_TO }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[test]"
+      - run: pytest -q
+      - name: Build the week
+        id: build
+        env:
+          EVENT: ${{ github.event_name }}
+          SEND_ENABLED: ${{ vars.SEND_ENABLED }}
+          WEEK: ${{ inputs.week }}
+          MODE: ${{ inputs.mode }}
+          EXAMPLE: ${{ inputs.example }}
+          PUBLISH_RUN: ${{ inputs.publish_example_from_run }}
+        run: |
+          set -o pipefail
+          if [ -n "$PUBLISH_RUN" ]; then
+            if [ -z "$WEEK" ]; then echo "::error::publish_example_from_run needs week"; exit 1; fi
+            GH_TOKEN="$GITHUB_TOKEN" gh run download "$PUBLISH_RUN" -R "$GITHUB_REPOSITORY" -n "email-$PUBLISH_RUN" -D approved
+            SLUG=$(python -c "from story.config import load; print(load()['slug'])")
+            story --week "$WEEK" --publish-example "approved/${WEEK}_${SLUG}.md"
+            exit 0
+          fi
+          if [ "$EVENT" = "schedule" ]; then
+            if [ "$SEND_ENABLED" = "true" ]; then RUN_MODE=send; else RUN_MODE=draft; fi
+            ARGS=(--mode "$RUN_MODE" --scheduled --log-exploration --open-issues)
+          elif [ "$EXAMPLE" = "true" ]; then
+            if [ -z "$PREVIEW_TO" ]; then echo "::error::Set the PREVIEW_TO secret first (the address that gets the test copy)"; exit 1; fi
+            ARGS=(--example --preview-to "$PREVIEW_TO")
+          else
+            ARGS=(--mode "$MODE")
+          fi
+          if [ -n "$WEEK" ]; then ARGS+=(--week "$WEEK"); fi
+          story --out out "${ARGS[@]}"
+      - name: Keep the email and full list
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: email-${{ github.run_id }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Commit sent editions and the exploration log
+        if: success() && (steps.build.outputs.sent == 'true' || steps.build.outputs.published == 'true' || steps.build.outputs.explored == 'true')
+        env:
+          SENT: ${{ steps.build.outputs.sent == 'true' || steps.build.outputs.published == 'true' }}
+          EXPLORED: ${{ steps.build.outputs.explored == 'true' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$SENT" = "true" ]; then for p in posts lists state; do [ -e "$p" ] && git add "$p"; done; fi
+          if [ "$EXPLORED" = "true" ] && [ -e exploration ]; then git add exploration; fi
+          if git diff --cached --quiet; then echo "Nothing to commit."; exit 0; fi
+          git commit -m "Weekly email: $(git diff --cached --name-only | tr '\n' ' ')"
+          for attempt in 1 2 3 4 5; do
+            git push origin HEAD:main && exit 0
+            git fetch origin main && git rebase origin/main || { git rebase --abort; exit 1; }
+          done
+          exit 1

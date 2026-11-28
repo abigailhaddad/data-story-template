@@ -1,0 +1,27 @@
+# Tests and a keyless dry run on every push and pull request. Needs no secrets.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[test]"
+      - run: pytest -q
+      - name: Dry run without keys (the toy source's sample week)
+        run: |
+          story --week 2026-11-16 --mode dry-run --out out
+          test -s out/2026-11-16_*.md
+      - name: Site builds
+        run: python scripts/build_site.py --out _site

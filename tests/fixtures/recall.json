@@ -1,0 +1,89 @@
+{
+ "why": {
+  "SR-2026-0101": "the lead service line rule",
+  "SR-2026-0102": "PFAS limits",
+  "SR-2026-0103": "funding for small systems",
+  "SR-2026-0105": "utility monitoring paperwork (routine, but in scope)",
+  "SR-2025-0907": "arsenic deadline: never says 'drinking water'"
+ },
+ "items": [
+  {
+   "id": "SR-2026-0101",
+   "title": "National Primary Drinking Water Regulations; Lead and Copper Improvements; Final Rule on Replacement of Lead Service Lines in Community Water Systems",
+   "agency": "Water Quality Bureau",
+   "date": "2026-11-17",
+   "url": "https://example.org/sample-register/SR-2026-0101",
+   "summary": "Requires community water systems to replace lead service lines within 10 years and to lower the lead action level to 10 parts per billion.",
+   "text": "SUMMARY: This final rule requires each community water system to identify and replace all lead service lines under its control within 10 years of the compliance date. The rule lowers the lead action level from 15 to 10 parts per billion and requires systems to notify customers within three business days of a sample above that level. Systems serving 10,000 or fewer people may request a deferred schedule.",
+   "actions": [
+    {
+     "date": "2026-11-16",
+     "text": "Received in the Office of the Register."
+    },
+    {
+     "date": "2026-11-17",
+     "text": "Final rule published. Effective 2027-01-18."
+    },
+    {
+     "date": "2026-11-18",
+     "text": "Final rule published. Effective 2027-01-18."
+    }
+   ]
+  },
+  {
+   "id": "SR-2026-0102",
+   "title": "Proposed Maximum Contaminant Levels for Four Additional PFAS Compounds",
+   "agency": "Drinking Water Office",
+   "date": "2026-11-18",
+   "url": "https://example.org/sample-register/SR-2026-0102",
+   "summary": "Proposes enforceable limits for four more PFAS compounds in public water systems.",
+   "text": "SUMMARY: The Office proposes maximum contaminant levels for four PFAS compounds not covered by the 2024 rule. Public water systems would monitor quarterly for two years and then annually if results stay below the proposed limits. The Office requests comment on whether systems serving fewer than 3,300 people need an additional two years to comply.",
+   "actions": [
+    {
+     "date": "2026-11-18",
+     "text": "Proposed rule published; comments due 2027-01-20."
+    }
+   ]
+  },
+  {
+   "id": "SR-2026-0103",
+   "title": "Notice of Funding Availability: Small Community Drinking Water Grants for Fiscal Year 2027",
+   "agency": "Rural Utilities Service",
+   "date": "2026-11-19",
+   "url": "https://example.org/sample-register/SR-2026-0103",
+   "summary": "Offers $40 million in grants to small rural water systems for treatment upgrades and lead pipe removal.",
+   "text": "SUMMARY: The Rural Utilities Service announces the availability of $40 million in grants for drinking water systems serving rural communities of 10,000 people or fewer. Eligible projects include treatment upgrades, new wells, and removal of lead service lines. Applications are due March 2, 2027.",
+   "actions": [
+    {
+     "date": "2026-11-19",
+     "text": "Notice of funding availability published."
+    }
+   ]
+  },
+  {
+   "id": "SR-2026-0105",
+   "title": "Agency Information Collection Activities; Submission for Review; Public Water System Monitoring Reports",
+   "agency": "Water Quality Bureau",
+   "date": "2026-11-20",
+   "url": "https://example.org/sample-register/SR-2026-0105",
+   "summary": "Seeks approval to keep collecting monitoring reports from public water systems.",
+   "text": "SUMMARY: The Bureau will submit to the Office of Management and Budget a request to renew the collection of monthly monitoring reports from public water systems. The Bureau estimates 49,000 respondents and 1.2 million burden hours per year.",
+   "actions": [
+    {
+     "date": "2026-11-20",
+     "text": "Information collection submitted for review."
+    }
+   ]
+  },
+  {
+   "id": "SR-2025-0907",
+   "title": "Arsenic Treatment Deadlines for Small Systems",
+   "agency": "Water Quality Bureau",
+   "date": "2025-09-03",
+   "url": "https://example.org/sample-register/SR-2025-0907",
+   "summary": "Gives small systems two more years to meet the arsenic limit.",
+   "text": "SUMMARY: The Bureau extends by two years the date by which systems serving 500 or fewer people must meet the arsenic limit.",
+   "actions": []
+  }
+ ]
+}
