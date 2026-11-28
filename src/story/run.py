@@ -68,8 +68,12 @@ def full_list(decisions: list[dict], start: dt.date) -> str:
             status = (f"not in the email ({p.get('status')}): "
                       + (f"Claude's sentence \"{p['rejected']}\" failed the checks: " if p.get("rejected") else "")
                       + "; ".join(p.get("problems") or []))
+        elif p.get("include") and p.get("centrality") == "passing":
+            status = f"full list only (passing mention, written by {p.get('source')})"
+        elif p.get("include") and not p.get("why"):
+            status = f"full list only (no sentence passed the checks: {'; '.join(p.get('problems') or [])})"
         elif p.get("include"):
-            status = f"kept ({p.get('centrality')}, written by {p.get('source')})"
+            status = f"in the email ({p.get('centrality')}, written by {p.get('source')})"
         elif p:
             status = "declined by Claude"
         elif sc:
@@ -112,11 +116,12 @@ def build(start: dt.date, use_llm: bool, cap: float | None = None, items: list[d
             explored.append({"item": s["item"], "pick": p, "tier": s["tier"]})
     explored.sort(key=lambda e: (-e["pick"]["consequence"], e["item"]["id"]))
     entries += explored[:patterns.EMAIL_MAX_EXPLORED]
+    no_llm = c["llm"] and not use_llm
+    entries = render.emailed(entries, no_llm)   # passing mentions: full list only
     log = [{"week": str(start), "id": r["id"], "tier": r["tier"], "broad_terms": ";".join(r.get("broad_terms", [])),
             "title": r["title"], "url": r["url"],
             "in_scope": "" if "pick" not in r and "screen" not in r else str(bool((r.get("pick") or {}).get("include"))).lower(),
             "why": (r.get("pick") or {}).get("why", "")} for r in decisions if use_llm]
-    no_llm = c["llm"] and not use_llm
     meta = {"week_start": str(start), "items": len(items), "screen_passed": len(cands), "in_email": len(entries),
             "explore_sampled": len(sampled), "explored_in_email": min(len(explored), patterns.EMAIL_MAX_EXPLORED),
             "full_list_only": [r["id"] for r in decisions if (r.get("pick") or {}).get("full_list_only")],

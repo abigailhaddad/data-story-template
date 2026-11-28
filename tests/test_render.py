@@ -153,9 +153,16 @@ def test_standing_facts_only_when_they_change():
     assert render.standing_lines(now, dict(now)) == []
 
 
-def test_no_llm_build_is_labelled():
-    b = body([entry(source="code", central="passing")], no_llm=True, any_claude=False)
-    assert b.startswith(render.NO_LLM_BANNER)
+def test_no_llm_build_is_labelled_and_never_has_a_lead():
+    b = body([entry(source="code", central="passing", cons=3)], no_llm=True, any_claude=False)
+    assert b.startswith(render.NO_LLM_BANNER) and "[SR-2026-0001]" in b and "issued" not in b
+
+
+def test_no_also_mentioned_section():
+    b = body(week() + [entry(item("SR-8"), why="", central="substantial")])
+    assert "[SR-4]" not in b and "Mentions lead pipes" not in b      # passing: full list only
+    assert "[SR-8]" not in b                                          # no checked sentence: full list only
+    assert not re.search(r"also (?:this week|mentioned|in)", b, re.I) and "**" not in b
 
 
 def test_subject_has_no_counts():

@@ -1,5 +1,6 @@
 """Stage 5: the email. Code writes every fact (ID, link, title, agency, date, actions); the only words from Claude
-are each entry's "what it does" sentence, which arrives already checked. See HOUSE_STYLE.md for the rules; each
+are each entry's "what it does" sentence, which arrives already checked. Passing mentions and code fallbacks are
+in the full list only. See HOUSE_STYLE.md for the rules; each
 one has a test in tests/test_render.py.
 
     The Bureau of Water Quality issued [SR-2026-0101](link) this week. It requires ...      <- the lead
@@ -81,12 +82,6 @@ def entry_md(entry: dict, with_label: bool) -> str:
     return "  \n".join([first, " · ".join(x for x in facts if x), p["why"]])
 
 
-def also_md(entry: dict) -> str:
-    it, p = entry["item"], entry["pick"]
-    title = display_title(it.get("title")) or readable(it.get("agency") or "")
-    return f"- {link(it)} · {esc(title)}" + (f": {p['why']}" if p.get("why") else "")
-
-
 def standing_lines(now: dict, before: dict) -> list[str]:
     """Standing facts (coverage notes and the like) appear only in the edition where they change."""
     return [v for k, v in now.items() if before.get(k) != v]
@@ -97,21 +92,23 @@ def footer(any_claude: bool, methods_url: str, slug: str) -> str:
     return "---\n" + ("Written with Claude. " if any_claude else "") + how
 
 
+def emailed(entries: list[dict], no_llm: bool = False) -> list[dict]:
+    """The entries that get a place in the email. Passing mentions and entries without a checked sentence go to the
+    full list only: there is no "also mentioned" section. A no-LLM test build shows every keyword match."""
+    return entries if no_llm else [e for e in entries if e["pick"].get("centrality") != "passing" and e["pick"].get("why")]
+
+
 def body(entries: list[dict], *, any_claude: bool, methods_url: str, slug: str, show_labels: bool = False,
          no_llm: bool = False, standing: list[str] | None = None) -> str:
-    full = sorted([e for e in entries if e["pick"].get("centrality") != "passing" and e["pick"].get("why")], key=key)
-    passing = sorted([e for e in entries if e not in full], key=key)
+    full = sorted(emailed(entries, no_llm), key=key)
     out = [NO_LLM_BANNER] if no_llm else []
-    lead = next((e for e in full if can_lead(e)), None)
+    lead = None if no_llm else next((e for e in full if can_lead(e)), None)
     if lead:
         out.append(lead_md(lead))
     out.extend(standing or [])
     rest = [e for e in full if e is not lead]
     with_label = labels_shown(rest, show_labels)
     out.extend(entry_md(e, with_label) for e in rest)
-    if passing:
-        out.append("**Also this week**")
-        out.append("\n".join(also_md(e) for e in passing))
     out.append(footer(any_claude, methods_url, slug))
     return "\n\n".join(out) + "\n"
 

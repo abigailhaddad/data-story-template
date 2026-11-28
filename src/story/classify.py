@@ -4,7 +4,7 @@
   model decides, labels, writes the "what it does" sentence and returns a supporting quote. Code checks both
   (checks.py); an answer that fails is sent back once or twice with the problems, then kept off the email.
 - Code only (llm: false): the sentence is the source's own summary, under the same checks. If it fails, the item
-  goes in the one-line list without a sentence.
+  goes in the full list only.
 - No-LLM test mode (llm: true but no key): every screen hit is listed with a code-written reason. Never sent.
 
 Prompts, scope, labels and field descriptions are in config/topic.yaml.

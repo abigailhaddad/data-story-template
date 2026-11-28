@@ -11,6 +11,7 @@ The rules for every email. Each one in the first list has a test in `tests/test_
 - No short title, no title. For an official "A bill to…" / "To amend…" title, or any long descriptive one, show the ID, source and date, then the sentence. A cut-off official title just repeats the sentence.
 - The "what it does" sentence starts with a verb, is 25 words or fewer, uses only names and numbers that are in the source, and doesn't restate the title. No hype, no advice to the reader.
 - Actions in plain English. Duplicates collapsed, procedural lines dropped when anything else happened, at most two per item. No raw API wording.
+- No "also mentioned" section. Passing mentions and items without a checked sentence go in the full list only.
 - No quotes in the email. Every quote is still checked word for word, and it goes in the full list.
 - No topic labels unless every item in that email has one.
 - No reader-facing marker for items found outside the usual search. Exploration is internal: full lists, logs and the methods page.

@@ -61,6 +61,7 @@ def test_claude_path_with_canned_answers(no_keys, monkeypatch):
     assert m["full_list_only"] == ["SR-2026-0111"]                      # invented "45 days": kept off the email
     assert "SR-2026-0111" not in b and "failed the checks" in e["full_list"]
     assert "SR-2026-0107" not in b                                       # declined by Claude
+    assert "SR-2026-0104" not in b and "full list only (passing mention" in e["full_list"]
     assert "[SR-2026-0109]" in b and m["explored_in_email"] == 1         # explored find, in the normal list
     assert b.rstrip().endswith("Written with Claude. [How this is made](https://github.com/someone/their-topic/blob/main/methods/water.md)")
     for p in fake_claude.PICKS.values():
