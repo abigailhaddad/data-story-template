@@ -181,3 +181,13 @@ def test_lead_item_is_not_repeated_below_and_empty_sections_lose_their_heading()
     only = body([entry(item("SR-1"), cons=3)])
     assert only.count("[SR-1]") == 1 and "**" not in only
     assert only.split("\n\n")[1].startswith("---")   # lead, then straight to the footer
+
+
+def test_after_a_lead_any_generic_heading_says_what_else():
+    """The renderer has no generic heading today; this fails if one is added without "else" after a lead."""
+    b = body(week())
+    assert b.split("\n\n")[0].startswith("The ")   # there is a lead
+    assert not re.search(r"what happened this week", b, re.I)
+    for heading in re.findall(r"^(?:#+ |\*\*)(.+?)\**$", b, re.M):
+        if "happened" in heading.lower():
+            assert "what else happened this week" in heading.lower(), heading
