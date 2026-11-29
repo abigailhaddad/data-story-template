@@ -2,6 +2,8 @@
 import datetime as dt
 import re
 
+from topic_mail import checks as house
+
 from story import actions, checks, names, render
 
 URL = "https://example.org/methods#how"
@@ -149,6 +151,16 @@ def test_footer_is_one_line():
     assert "\n" not in tail and body(week()).count("---") == 1
     tail = body(week(), code_url="").rstrip("\n").split("---\n")[-1]
     assert tail == f"Written with Claude. [How this is made]({URL})"   # repo unknown (local run): no Code link
+    tail = body(week(), methods_url="", code_url="").rstrip("\n").split("---\n")[-1]
+    assert tail == "Written with Claude. How this is made: methods/water.md"   # local run, no repo: where the file is
+
+
+def test_footer_is_topic_mails_line_after_a_rule():
+    """topic-mail's footer line is the last line, after this template's own --- line; Claude is named nowhere else."""
+    for claude in (True, False):
+        b = body(week(), any_claude=claude)
+        assert not house.footer_problems(b, URL, CODE, claude=claude)
+        assert b.rstrip("\n").split("\n")[-2] == "---"
 
 
 # Standing facts only when they change

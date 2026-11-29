@@ -1,7 +1,7 @@
 """Stage 5: the email. Code writes every fact (ID, link, title, agency, date, actions); the only words from Claude
 are each entry's "what it does" sentence, which arrives already checked. Passing mentions and code fallbacks are
 in the full list only. See HOUSE_STYLE.md for the rules; each
-one has a test in tests/test_render.py.
+one has a test in tests/test_render.py. The footer line comes from topic-mail (topic_mail.footer).
 
     The Bureau of Water Quality issued [SR-2026-0101](link) this week. It requires ...      <- the lead
 
@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+
+from topic_mail import footer
 
 from . import actions, config
 from .names import readable
@@ -93,15 +95,6 @@ def standing_lines(now: dict, before: dict) -> list[str]:
     return [v for k, v in now.items() if before.get(k) != v]
 
 
-def footer(any_claude: bool, methods_url: str, slug: str, code_url: str = "") -> str:
-    """One line: written_with_claude, then [how_made](…) · [code](…) (config/topic.yaml, text:). Code-only topics
-    drop the first sentence; the Code link is left off only when the repo isn't known (a local run with no
-    github_repo)."""
-    how = f"[{text('how_made')}]({methods_url})" if methods_url else text("how_made_no_link").format(slug=slug)
-    code = f" · [{text('code')}]({code_url})" if code_url else ""
-    return "---\n" + (text("written_with_claude") if any_claude else "") + how + code
-
-
 def emailed(entries: list[dict], no_llm: bool = False) -> list[dict]:
     """The entries that get a place in the email. Passing mentions and entries without a checked sentence go to the
     full list only: there is no "also mentioned" section. A no-LLM test build shows every keyword match."""
@@ -119,7 +112,8 @@ def body(entries: list[dict], *, any_claude: bool, methods_url: str, slug: str, 
     rest = [e for e in full if e is not lead]
     with_label = labels_shown(rest, show_labels)
     out.extend(entry_md(e, with_label) for e in rest)
-    out.append(footer(any_claude, methods_url, slug, code_url))
+    # topic-mail's footer line (its words are in topic-mail's text.yaml), after a --- rule of this template's own
+    out.append("---\n" + footer(methods_url, code_url, claude=any_claude, slug=slug))
     return "\n\n".join(out) + "\n"
 
 

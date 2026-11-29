@@ -5,6 +5,7 @@
 # None of them is ever printed. Until BUTTONDOWN_API_KEY (and, for a Claude topic, ANTHROPIC_API_KEY) are set, the
 # scheduled run prints a notice and stops: it does nothing and doesn't fail.
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
+# A send held by a safety check saves a draft and exits 3; the run then fails and the notify job opens an issue.
 # posts/ and lists/ are committed only after a real send or a published example.
 name: Weekly email
 
@@ -55,35 +56,53 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[test]"
       - run: pytest -q -m "not topic"   # the template's machinery only; your config can't break it
-      - name: Build the week
-        id: build
+      - name: Publish an approved example
+        # posts/ gets the approved example's email exactly as approved (example: true). Emails no one.
+        id: publish
+        if: inputs.publish_example_from_run != ''
         env:
-          EVENT: ${{ github.event_name }}
-          SEND_ENABLED: ${{ vars.SEND_ENABLED }}
           WEEK: ${{ inputs.week }}
-          MODE: ${{ inputs.mode }}
-          EXAMPLE: ${{ inputs.example }}
           PUBLISH_RUN: ${{ inputs.publish_example_from_run }}
         run: |
           set -o pipefail
-          if [ -n "$PUBLISH_RUN" ]; then
-            if [ -z "$WEEK" ]; then echo "::error::publish_example_from_run needs week"; exit 1; fi
-            GH_TOKEN="$GITHUB_TOKEN" gh run download "$PUBLISH_RUN" -R "$GITHUB_REPOSITORY" -n "email-$PUBLISH_RUN" -D approved
-            SLUG=$(python -c "from story.config import load; print(load()['slug'])")
-            story --week "$WEEK" --publish-example "approved/${WEEK}_${SLUG}.md"
+          if [ -z "$WEEK" ]; then echo "::error::publish_example_from_run needs week"; exit 1; fi
+          GH_TOKEN="$GITHUB_TOKEN" gh run download "$PUBLISH_RUN" -R "$GITHUB_REPOSITORY" -n "email-$PUBLISH_RUN" -D approved
+          SLUG=$(python -c "from story.config import load; print(load()['slug'])")
+          story --week "$WEEK" --publish-example "approved/${WEEK}_${SLUG}.md"
+      - name: Send mode
+        # topic-mail's send-mode action turns the event and inputs into story's arguments (see its send-mode.sh):
+        # a scheduled run sends only when SEND_ENABLED is "true", otherwise saves a draft; an example is a draft plus
+        # a test copy to PREVIEW_TO only; a dispatch runs its mode. Without `run`, it writes the arguments to a file
+        # and the next step runs story, so story's outputs (sent, explored) land on that step for the commit below.
+        id: mode
+        if: inputs.publish_example_from_run == ''
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@3d09370
+        with:
+          example: ${{ inputs.example }}
+          mode: ${{ inputs.mode }}
+          send-enabled: ${{ vars.SEND_ENABLED }}
+          example-args: --example
+          scheduled-args: --scheduled --log-exploration --open-issues
+      - name: Build the week
+        # exit 3 = held: a safety check turned the send into a draft, which is saved. This step records held=true and
+        # passes, so the exploration log is still committed below, and the last step fails the run.
+        id: build
+        if: inputs.publish_example_from_run == ''
+        env:
+          WEEK: ${{ inputs.week }}
+          ARGS_FILE: ${{ steps.mode.outputs.args_file }}
+        run: |
+          set -o pipefail
+          mapfile -d '' ARGS < "$ARGS_FILE"
+          if [ -n "$WEEK" ]; then ARGS+=(--week "$WEEK"); fi
+          rc=0
+          story --out out "${ARGS[@]}" || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "held=true" >> "$GITHUB_OUTPUT"
+            echo "::error::HELD: the send was saved as a Buttondown draft, not sent; the reason is above."
             exit 0
           fi
-          if [ "$EVENT" = "schedule" ]; then
-            if [ "$SEND_ENABLED" = "true" ]; then RUN_MODE=send; else RUN_MODE=draft; fi
-            ARGS=(--mode "$RUN_MODE" --scheduled --log-exploration --open-issues)
-          elif [ "$EXAMPLE" = "true" ]; then
-            if [ -z "$PREVIEW_TO" ]; then echo "::error::Set the PREVIEW_TO secret first (the address that gets the test copy)"; exit 1; fi
-            ARGS=(--example --preview-to "$PREVIEW_TO")
-          else
-            ARGS=(--mode "$MODE")
-          fi
-          if [ -n "$WEEK" ]; then ARGS+=(--week "$WEEK"); fi
-          story --out out "${ARGS[@]}"
+          exit "$rc"
       - name: Keep the email and full list
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,9 +112,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
       - name: Commit sent editions and the exploration log
-        if: success() && (steps.build.outputs.sent == 'true' || steps.build.outputs.published == 'true' || steps.build.outputs.explored == 'true')
+        if: success() && (steps.build.outputs.sent == 'true' || steps.publish.outputs.published == 'true' || steps.build.outputs.explored == 'true')
         env:
-          SENT: ${{ steps.build.outputs.sent == 'true' || steps.build.outputs.published == 'true' }}
+          SENT: ${{ steps.build.outputs.sent == 'true' || steps.publish.outputs.published == 'true' }}
           EXPLORED: ${{ steps.build.outputs.explored == 'true' }}
         run: |
           git config user.name "github-actions[bot]"
@@ -109,3 +128,23 @@ jobs:
             git fetch origin main && git rebase origin/main || { git rebase --abort; exit 1; }
           done
           exit 1
+      - name: Fail the run if the send was held
+        if: steps.build.outputs.held == 'true'
+        run: |
+          echo "::error::The email was not sent: a safety check held it and saved a Buttondown draft; the reason is in the Build the week log"
+          exit 1
+
+  notify:
+    # Opens an issue (or comments on the open one) when the run fails or is cancelled, held sends included.
+    # Not for test dispatches: example, dry-run, or publish_example_from_run.
+    needs: week
+    if: always()
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@3d09370
+    permissions:
+      issues: write
+    with:
+      result: ${{ needs.week.result }}
+      title: Weekly email run failed
+      example: ${{ inputs.example == true }}
+      mode: ${{ inputs.mode || '' }}
+      test: ${{ inputs.publish_example_from_run != '' }}

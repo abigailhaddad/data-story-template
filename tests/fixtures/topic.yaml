@@ -27,15 +27,14 @@ agency_names: {}
 # --- reader text -------------------------------------------------------------
 # Every fixed word in the email (src/story/render.py) and on the site (scripts/build_site.py). {placeholders} are
 # filled by the code. A value that starts with a space or ends with one joins the text around it. The wording
-# follows HOUSE_STYLE.md; tests/test_copy.py fails if any of it is typed into the code instead.
+# follows HOUSE_STYLE.md; tests/test_copy.py fails if any of it is typed into the code instead. The footer line
+# ("Written with Claude. [How this is made](…) · [Code](…)") is topic-mail's: its words are in topic-mail's text.yaml.
+# how_made here is the site's heading for the methods section.
 text:
   subject: "{topic}: week of {week}"
   lead: "{who} issued {link} this week. It {what}"
   no_llm_banner: "**Test build without Claude: these are keyword matches, not picks. Not for sending.**"
-  written_with_claude: "Written with Claude. "
   how_made: How this is made
-  how_made_no_link: "How this is made: methods/{slug}.md"
-  code: Code
   site_edition_example: "Week of {start}–{end}"
   site_edition_sent: Sent {date}
   site_no_editions: No editions yet.

@@ -4,7 +4,9 @@ import datetime as dt
 import pytest
 
 import fake_claude
-from story import llm, posts, render, run
+from topic_mail import HELD_EXIT, checks, posts
+
+from story import llm, render, run
 
 WEEK = dt.date(2026, 11, 16)
 
@@ -32,14 +34,28 @@ def test_scheduled_run_without_secrets_is_a_quiet_no_op(no_keys, capsys):
     assert not (no_keys / "out").exists()
 
 
-def test_send_without_claude_becomes_a_labelled_draft(no_keys, monkeypatch):
+def test_send_without_claude_is_held_as_a_labelled_draft(no_keys, monkeypatch, capsys):
+    """A held send: the draft is saved, then exit 3 (HELD_EXIT), so the workflow fails and opens an issue."""
     monkeypatch.setenv("BUTTONDOWN_API_KEY", "test-key")
+    out = no_keys / "gh_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     calls = []
     monkeypatch.setattr("story.send.send", lambda *a, **k: calls.append(a) or {"action": "created draft", "status": "draft"})
-    assert run.main(["--week", str(WEEK), "--mode", "send", "--out", "out"]) == 0
+    assert HELD_EXIT == 3
+    assert run.main(["--week", str(WEEK), "--mode", "send", "--out", "out"]) == HELD_EXIT
     tag, slug, subject, body, edition, mode, preview = calls[0]
     assert mode == "draft" and subject.startswith("[No-LLM test] ") and edition == str(WEEK)
-    assert not (no_keys / "posts").exists()
+    assert "HELD: the send was saved as a draft, not sent: built without Claude" in capsys.readouterr().err
+    assert not (no_keys / "posts").exists() and not (no_keys / "lists").exists()
+    assert not out.exists() or "sent=true" not in out.read_text()
+
+
+def test_only_a_send_can_be_held(no_keys, monkeypatch):
+    """Without Claude, a draft or dry run is what was asked for: exit 0, not held."""
+    monkeypatch.setenv("BUTTONDOWN_API_KEY", "test-key")
+    monkeypatch.setattr("story.send.send", lambda *a, **k: {"action": "created draft", "status": "draft"})
+    assert run.main(["--week", str(WEEK), "--mode", "draft", "--out", "out"]) == 0
+    assert run.main(["--week", str(WEEK), "--mode", "dry-run", "--out", "out"]) == 0
 
 
 def test_example_goes_to_the_preview_address_only(no_keys, monkeypatch):
@@ -85,6 +101,7 @@ def test_real_send_saves_post_and_list_and_says_so(no_keys, monkeypatch):
     assert "example: true" not in post
     assert (no_keys / "lists" / f"{WEEK}.md").exists()
     assert "sent=true" in out.read_text()
+    assert not checks.post_problems(no_keys, {"water": "Drinking water in the Sample Register"})
 
 
 def test_draft_saves_nothing_to_the_repo(no_keys, monkeypatch):
@@ -114,6 +131,7 @@ def test_publish_example(no_keys, monkeypatch):
     post = (no_keys / "posts" / "water" / f"{WEEK}.md").read_text()
     assert "example: true" in post and "[Example]" not in post and e["body"].strip() in post
     assert (no_keys / "lists" / f"{WEEK}.md").read_text() == e["full_list"]
+    assert not checks.post_problems(no_keys, {"water": "Drinking water in the Sample Register"})
 
 
 def test_a_no_llm_build_cannot_be_published(no_keys):

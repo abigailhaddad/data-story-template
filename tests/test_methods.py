@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+from topic_mail import checks
 
 from story import config, patterns
 
@@ -14,6 +15,12 @@ C = config.load_file(config.REAL)
 PAGE = ROOT / "methods" / f"{C['slug']}.md"
 TEXT = PAGE.read_text()
 PROSE = re.sub(r"\]\([^)]*\)", "]", TEXT)   # link targets aside
+
+
+def test_house_rules_for_methods_pages():
+    """topic_mail.checks' shared rule (no model id, dollar amount or number outside link targets); the tests below
+    are this template's stricter ones."""
+    assert not checks.methods_problems(PAGE)
 
 
 def test_no_model_ids_or_dollar_amounts():

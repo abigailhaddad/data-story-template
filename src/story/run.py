@@ -10,6 +10,9 @@
 Without ANTHROPIC_API_KEY a Claude topic runs in no-LLM test mode: keyword matches with code-written reasons, a
 banner saying so, and never sent (a send becomes a draft). A code-only topic (llm: false) needs no key at all.
 --scheduled makes missing secrets a clean no-op instead of an error, for the weekly cron.
+
+A send held by a safety check (today: built without Claude) saves a draft instead and exits 3 (topic_mail.HELD_EXIT),
+so the workflow fails after the draft is saved and opens an issue. Exit 2 is argparse's usage error.
 """
 from __future__ import annotations
 
@@ -20,8 +23,9 @@ import os
 import sys
 from pathlib import Path
 
+from topic_mail import HELD_EXIT, posts
+
 from . import classify, config, data, explore, patterns, render, screen
-from .posts import was_sent, write_post
 
 STATE = Path("state/standing.json")
 
@@ -157,7 +161,7 @@ def publish_example(email_md: Path, start: dt.date, root: Path = Path(".")) -> P
     if full.exists():
         (root / "lists").mkdir(exist_ok=True)
         (root / "lists" / f"{start}.md").write_text(full.read_text(encoding="utf-8"), encoding="utf-8")
-    return write_post(root, c["topic"], c["slug"], str(start), subject, body, example=True)
+    return posts.write_post(root, c["topic"], c["slug"], str(start), subject, body, example=True)
 
 
 def main(argv=None) -> int:
@@ -225,8 +229,11 @@ def main(argv=None) -> int:
     print(f"wrote {stem.with_suffix('.md')}", file=sys.stderr)
 
     mode = "draft" if a.example else a.mode
+    held = []   # safety checks that turn a send into a draft; a topic adds its own (stale data, fetch errors, ...)
     if mode == "send" and c["llm"] and not use_llm:
-        print("NOT SENDING: built without Claude. Saving a draft instead.", file=sys.stderr)
+        held.append("built without Claude")
+    if held:
+        print("NOT SENDING: " + "; ".join(held) + ". Saving a draft instead.", file=sys.stderr)
         mode = "draft"
     if mode == "dry-run":
         return 0
@@ -238,8 +245,12 @@ def main(argv=None) -> int:
     edition = f"{start}-example" if a.example else str(start)
     r = send(config.tag(c), c["slug"], subject[:250], e["body"], edition, mode, a.preview_to or None)
     print(json.dumps({k: r.get(k) for k in ("action", "id", "status")}))
-    if mode == "send" and was_sent(r):
-        p = write_post(Path("."), c["topic"], c["slug"], str(start), e["subject"], e["body"])
+    if held:
+        # the draft is saved; the run fails (the workflow opens an issue) and nothing is committed as sent
+        print("HELD: the send was saved as a draft, not sent: " + "; ".join(held), file=sys.stderr)
+        return HELD_EXIT
+    if mode == "send" and posts.was_sent(r):
+        p = posts.write_post(Path("."), c["topic"], c["slug"], str(start), e["subject"], e["body"])
         Path("lists").mkdir(exist_ok=True)
         (Path("lists") / f"{start}.md").write_text(e["full_list"])
         if e.get("standing"):

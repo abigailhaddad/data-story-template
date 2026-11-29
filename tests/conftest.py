@@ -4,9 +4,9 @@
   workflows. They run against fixtures (tests/fixtures/topic.yaml, sample_week.json, fixture_story.py), never
   against your config/topic.yaml, patterns.py, actions.py or data.py, so customizing those can't break them.
   The weekly workflow runs only these before it builds anything.
-- Topic tests (marked `topic`: test_methods.py, test_recall.py) check YOUR files: the methods page matches your
-  config, and your screen passes your recall set and fails your named negatives. The Tests workflow runs them on
-  every push.
+- Topic tests (marked `topic`: test_methods.py, test_recall.py, test_house_rules.py) check YOUR files: the methods
+  page matches your config, your screen passes your recall set and fails your named negatives, and the README and
+  posts/ follow the house rules. The Tests workflow runs them on every push.
 """
 import json
 import os
