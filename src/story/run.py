@@ -150,7 +150,7 @@ def publish_example(email_md: Path, start: dt.date, root: Path = Path(".")) -> P
     The approved run's full list goes to lists/<week>.md. Emails no one."""
     c = config.load()
     subject, _, body = email_md.read_text(encoding="utf-8").partition("\n\n")
-    subject = subject.removeprefix("[Example] ").strip()
+    subject = subject.removeprefix(render.text("example_prefix")).strip()
     if not subject.startswith(c["topic"]) or not body.strip():
         raise SystemExit(f"{email_md} doesn't look like a {c['slug']} email")
     if render.NO_LLM_BANNER in body:
@@ -241,7 +241,7 @@ def main(argv=None) -> int:
         print("NOT SENDING: the footer has no link. Set site_url or github_repo in config/topic.yaml.", file=sys.stderr)
         return 1
     from .send import send
-    subject = ("[Example] " if a.example else "") + ("[No-LLM test] " if c["llm"] and not use_llm else "") + e["subject"]
+    subject = (render.text("example_prefix") if a.example else "") + (render.text("no_llm_test_prefix") if c["llm"] and not use_llm else "") + e["subject"]
     edition = f"{start}-example" if a.example else str(start)
     r = send(config.tag(c), c["slug"], subject[:250], e["body"], edition, mode, a.preview_to or None)
     print(json.dumps({k: r.get(k) for k in ("action", "id", "status")}))

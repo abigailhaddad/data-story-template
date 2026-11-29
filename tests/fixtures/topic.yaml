@@ -33,6 +33,8 @@ agency_names: {}
 text:
   subject: "{topic}: week of {week}"
   lead: "{who} issued {link} this week. It {what}"
+  example_prefix: "[Example] "
+  no_llm_test_prefix: "[No-LLM test] "
   no_llm_banner: "**Test build without Claude: these are keyword matches, not picks. Not for sending.**"
   how_made: How this is made
   site_edition_example: "Week of {start}–{end}"
