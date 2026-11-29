@@ -9,7 +9,7 @@ dependencies = [
     "pydantic>=2.7",
     "anthropic>=0.75",
     "markdown>=3.5",
-    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@3d09370",
+    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@3d09370028740339283578e4c96206193b0f730a",
 ]
 
 [project.optional-dependencies]

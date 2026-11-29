@@ -76,7 +76,7 @@ jobs:
         # and the next step runs story, so story's outputs (sent, explored) land on that step for the commit below.
         id: mode
         if: inputs.publish_example_from_run == ''
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@3d09370
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@3d09370028740339283578e4c96206193b0f730a
         with:
           example: ${{ inputs.example }}
           mode: ${{ inputs.mode }}
@@ -139,7 +139,7 @@ jobs:
     # Not for test dispatches: example, dry-run, or publish_example_from_run.
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@3d09370
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@3d09370028740339283578e4c96206193b0f730a
     permissions:
       issues: write
     with:
