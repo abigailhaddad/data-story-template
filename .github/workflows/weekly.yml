@@ -7,6 +7,9 @@
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
 # A send held by a safety check saves a draft and exits 3; the run then fails and the notify job opens an issue.
 # posts/ and lists/ are committed only after a real send or a published example.
+# GitHub starts scheduled runs hours late or not at all, so the Federal Data Stories pipelines are started by the
+# newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/): a dispatch with scheduled: true acts exactly as
+# the scheduled run.
 name: Weekly email
 
 on:
@@ -29,6 +32,10 @@ on:
       publish_example_from_run:
         description: "Run id of an approved example run: publish its email to posts/ exactly as approved. Emails no one. Needs week."
         required: false
+      scheduled:
+        description: "Act as the scheduled run (used by the newsletter-cron Worker)"
+        type: boolean
+        default: false
 
 permissions:
   actions: read     # download an approved example's artifact
@@ -76,11 +83,12 @@ jobs:
         # and the next step runs story, so story's outputs (sent, explored) land on that step for the commit below.
         id: mode
         if: inputs.publish_example_from_run == ''
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@7c65d3f1c9b25b140b2490a945640b1497d803ae
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
         with:
           example: ${{ inputs.example }}
           mode: ${{ inputs.mode }}
           send-enabled: ${{ vars.SEND_ENABLED }}
+          scheduled: ${{ inputs.scheduled }}
           example-args: --example
           scheduled-args: --scheduled --log-exploration --open-issues
       - name: Build the week
@@ -139,11 +147,12 @@ jobs:
     # Not for test dispatches: example, dry-run, or publish_example_from_run.
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@7c65d3f1c9b25b140b2490a945640b1497d803ae
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@403906cd2f21644cdf8ec2ed8371ce395027fd9c
     permissions:
       issues: write
     with:
       result: ${{ needs.week.result }}
+      scheduled: ${{ inputs.scheduled == true }}
       title: Weekly email run failed
       example: ${{ inputs.example == true }}
       mode: ${{ inputs.mode || '' }}

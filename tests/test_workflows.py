@@ -20,12 +20,12 @@ def all_run_text(w):
 def test_weekly_triggers_and_inputs():
     w = load("weekly.yml")
     assert w["on"]["schedule"]
-    assert set(w["on"]["workflow_dispatch"]["inputs"]) == {"week", "mode", "example", "publish_example_from_run"}
+    assert set(w["on"]["workflow_dispatch"]["inputs"]) == {"week", "mode", "example", "publish_example_from_run", "scheduled"}
     assert w["on"]["workflow_dispatch"]["inputs"]["mode"]["options"] == ["dry-run", "draft", "send"]
     assert w["on"]["workflow_dispatch"]["inputs"]["mode"]["default"] == "dry-run"
 
 
-PIN = "@7c65d3f1c9b25b140b2490a945640b1497d803ae"   # topic-mail's commit, the same as in pyproject.toml
+PIN = "@403906cd2f21644cdf8ec2ed8371ce395027fd9c"   # topic-mail's commit, the same as in pyproject.toml
 
 
 def step(w, id_):
@@ -76,7 +76,20 @@ def test_notify_opens_an_issue_except_for_test_dispatches():
     assert n["needs"] == "week" and n["if"] == "always()" and n["permissions"] == {"issues": "write"}
     assert n["with"] == {"result": "${{ needs.week.result }}", "title": "Weekly email run failed",
                          "example": "${{ inputs.example == true }}", "mode": "${{ inputs.mode || '' }}",
-                         "test": "${{ inputs.publish_example_from_run != '' }}"}
+                         "test": "${{ inputs.publish_example_from_run != '' }}",
+                         "scheduled": "${{ inputs.scheduled == true }}"}
+
+
+def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
+    """The newsletter-cron Worker (topic-mail cron-trigger/) starts scheduled runs with a dispatch, scheduled: true,
+    because GitHub's schedule fires hours late or not at all: send-mode gives it the scheduled run's arguments and
+    notify treats it as a real run. Nothing else in the workflow tests the event."""
+    w = load("weekly.yml")
+    assert w["on"]["workflow_dispatch"]["inputs"]["scheduled"] == {
+        "description": "Act as the scheduled run (used by the newsletter-cron Worker)", "type": "boolean", "default": False}
+    assert step(w, "mode")["with"]["scheduled"] == "${{ inputs.scheduled }}"
+    text = (WF / "weekly.yml").read_text()
+    assert "event_name" not in text and "github.event.schedule" not in text
 
 
 def test_secrets_are_never_echoed():

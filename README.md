@@ -34,6 +34,10 @@ Set `llm: false` in `config/topic.yaml` for a topic written by code alone.
 
 Before any secrets exist, the scheduled run prints a notice and stops. It doesn't fail or email anyone.
 
+GitHub's `schedule:` trigger can start a run hours late or skip it. To start it on time, add the workflow to the
+`JOBS` table in topic-mail's `cron-trigger/worker.js` (same cron, `inputs: { scheduled: "true" }`) and deploy it.
+A dispatch with `scheduled` true acts exactly as the scheduled run.
+
 ## Making it your topic
 
 - `src/story/data.py`: replace the toy source. The docstring lists the fields the rest of the code needs.
