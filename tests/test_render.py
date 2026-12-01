@@ -65,7 +65,8 @@ def test_no_short_title_means_no_title_not_a_truncated_one():
 
 # The lead
 def test_lead_is_short_plain_and_the_most_significant_item():
-    lead = body(week()).split("\n\n")[0]
+    top, lead = body(week()).split("\n\n")[:2]
+    assert top == "**Top item**"     # a heading over the lead, so it's clear why it comes first
     assert lead.startswith("The Bureau of Water Quality issued [SR-1]")
     assert len(re.findall(r"[.!?](?:\s|$)", lead)) <= 2
 
@@ -74,7 +75,7 @@ def test_procedural_actions_cannot_lead():
     e = entry(item("SR-9", acts=[{"date": "2026-11-18", "text": "Received in the Office."},
                                  {"date": "2026-11-19", "text": "Placed on calendar."}]), cons=3)
     assert not render.can_lead(e)
-    assert not body([e]).startswith("The ")
+    assert not body([e]).startswith(("The ", "**Top item**"))
 
 
 def test_explored_items_never_lead():
@@ -179,27 +180,52 @@ def test_no_also_mentioned_section():
     b = body(week() + [entry(item("SR-8"), why="", central="substantial")])
     assert "[SR-4]" not in b and "Mentions lead pipes" not in b      # passing: full list only
     assert "[SR-8]" not in b                                          # no checked sentence: full list only
-    assert not re.search(r"also (?:this week|mentioned|in)", b, re.I) and "**" not in b
-
-
-def test_subject_has_no_counts():
-    s = render.subject("Drinking water", dt.date(2026, 11, 16))
-    assert s == "Drinking water: week of Nov 16"
+    assert not re.search(r"also (?:this week|mentioned|in)", b, re.I)
+    assert re.findall(r"^\*\*(.+)\*\*$", b, re.M) == ["Top item", "What else happened this week"]
 
 
 def test_lead_item_is_not_repeated_below_and_empty_sections_lose_their_heading():
     b = body(week())
     assert b.count("[SR-1]") == 1
     only = body([entry(item("SR-1"), cons=3)])
-    assert only.count("[SR-1]") == 1 and "**" not in only
-    assert only.split("\n\n")[1].startswith("---")   # lead, then straight to the footer
+    assert only.count("[SR-1]") == 1 and "What else" not in only
+    assert only.split("\n\n")[2].startswith("---")   # heading, lead, then straight to the footer
 
 
 def test_after_a_lead_any_generic_heading_says_what_else():
-    """The renderer has no generic heading today; this fails if one is added without "else" after a lead."""
     b = body(week())
-    assert b.split("\n\n")[0].startswith("The ")   # there is a lead
+    assert b.split("\n\n")[1].startswith("The ")   # there is a lead
     assert not re.search(r"what happened this week", b, re.I)
     for heading in re.findall(r"^(?:#+ |\*\*)(.+?)\**$", b, re.M):
         if "happened" in heading.lower():
             assert "what else happened this week" in heading.lower(), heading
+
+
+# A limit that cuts a list says so, with plain counts
+def test_a_cut_list_says_how_many_of_how_many_and_a_whole_one_says_nothing():
+    note = render.text("cut_note")
+    assert "This email shows 3 of the 5 items" in body(week(), cut=(3, 5))
+    for cut in (None, (3, 3)):
+        b = body(week(), cut=cut)
+        assert note.split("{")[0] not in b
+    assert body(week(), cut=(3, 5)).split("\n\n---")[0].endswith("this week.")   # last, before the footer
+
+
+def test_actions_cut_by_the_limit_are_counted_on_the_entry():
+    many = [{"date": "2026-11-18", "text": "Proposed rule published; comments due 2027-01-20."},
+            {"date": "2026-11-18", "text": "Meeting notice published."},
+            {"date": "2026-11-18", "text": "Notice of funding availability published."},
+            {"date": "2026-11-19", "text": "Comment period extended to 2027-02-20."},
+            {"date": "2026-11-19", "text": "Received in the Office."}]          # procedural: dropped, not counted
+    assert actions.cut(many) == 2 and actions.cut(many[:2]) == 0
+    facts = render.entry_md(entry(item(acts=many)), with_label=False).split("  \n")[1]
+    assert facts.endswith(" · 2 more actions not listed")
+    facts = render.entry_md(entry(item(acts=many[:3])), with_label=False).split("  \n")[1]
+    assert facts.endswith(" · 1 more action not listed")
+    dup = [many[0], many[0], many[1]]                                            # a duplicate is the same step
+    assert actions.cut(dup) == 0 and "not listed" not in render.entry_md(entry(item(acts=dup)), with_label=False)
+
+
+def test_period_is_the_week_and_never_the_subject():
+    assert render.period(dt.date(2026, 11, 16)) == "Week of Nov 16–Nov 22"
+    assert render.period(dt.date(2026, 11, 30)) == "Week of Nov 30–Dec 6"

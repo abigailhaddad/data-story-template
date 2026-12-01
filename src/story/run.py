@@ -11,8 +11,17 @@ Without ANTHROPIC_API_KEY a Claude topic runs in no-LLM test mode: keyword match
 banner saying so, and never sent (a send becomes a draft). A code-only topic (llm: false) needs no key at all.
 --scheduled makes missing secrets a clean no-op instead of an error, for the weekly cron.
 
-A send held by a safety check (today: built without Claude) saves a draft instead and exits 3 (topic_mail.HELD_EXIT),
-so the workflow fails after the draft is saved and opens an issue. Exit 2 is argparse's usage error.
+A send held by a safety check saves a draft instead and exits 3 (topic_mail.HELD_EXIT), so the workflow fails after
+the draft is saved and opens an issue. The checks today: built without Claude, and any item Claude should have
+reviewed but didn't (a refusal or unusable answer: a model error; the email never goes out with it missing).
+A reached dollar cap (llm.CapReached) exits 4 (CAP_EXIT) before anything is written, drafted, sent or saved: the run
+fails and the notify job opens an issue. There is no partial email. Exit 2 is argparse's usage error.
+
+The subject has no date: the topic's name and a short, checked version of the top item (subject.py). The week an
+edition covers is `period`, in the run's JSON and the post's front matter.
+
+A prompt change applies from the next run on. Nothing already built, sent or posted is redone with it: each run builds
+only its own week, and a sent edition's post is never rewritten (topic_mail.posts).
 """
 from __future__ import annotations
 
@@ -25,9 +34,10 @@ from pathlib import Path
 
 from topic_mail import HELD_EXIT, posts
 
-from . import classify, config, data, explore, patterns, render, screen
+from . import classify, config, data, explore, llm, patterns, render, screen, subject
 
 STATE = Path("state/standing.json")
+CAP_EXIT = 4   # a reached dollar cap: nothing written, drafted or sent; the run fails (3 is a held send)
 
 
 def today() -> dt.date:
@@ -68,7 +78,11 @@ def full_list(decisions: list[dict], start: dt.date) -> str:
     lines = [f"# Full list, week of {start}", ""]
     for r in decisions:
         p, sc = r.get("pick") or {}, r.get("screen") or {}
-        if p.get("full_list_only"):
+        if p.get("unreviewed"):
+            status = "not reviewed by Claude (a model error: " + "; ".join(p.get("problems") or []) + ")"
+        elif r.get("explored_not_shown"):
+            status = "left out of the email: over the limit for these"
+        elif p.get("full_list_only"):
             status = (f"not in the email ({p.get('status')}): "
                       + (f"Claude's sentence \"{p['rejected']}\" failed the checks: " if p.get("rejected") else "")
                       + "; ".join(p.get("problems") or []))
@@ -91,12 +105,18 @@ def full_list(decisions: list[dict], start: dt.date) -> str:
     return "\n".join(lines) + "\n"
 
 
+def unreviewed(decisions: list[dict]) -> list[str]:
+    """Items Claude should have reviewed but didn't (refused or gave an unusable answer), explored ones included.
+    Any at all holds a send (main)."""
+    return [r["id"] for r in decisions if (r.get("pick") or {}).get("unreviewed")]
+
+
 def build(start: dt.date, use_llm: bool, cap: float | None = None, items: list[dict] | None = None) -> dict:
+    """The week's email, full list and log. llm.CapReached is not caught: main turns it into CAP_EXIT."""
     c = config.load()
     items = data.week(start) if items is None else items
     ledger = None
     if use_llm:
-        from . import llm
         ledger = llm.Ledger(cap if cap is not None else llm.WEEKLY_CAP)
     cands = [(it, screen.screen(it)) for it in items]
     cands = [(it, h) for it, h in cands if h]
@@ -118,16 +138,23 @@ def build(start: dt.date, use_llm: bool, cap: float | None = None, items: list[d
         p = rec.get("pick")
         if p and p["include"] and p["source"] == "claude" and not p.get("full_list_only"):
             explored.append({"item": s["item"], "pick": p, "tier": s["tier"]})
-    explored.sort(key=lambda e: (-e["pick"]["consequence"], e["item"]["id"]))
-    entries += explored[:patterns.EMAIL_MAX_EXPLORED]
     no_llm = c["llm"] and not use_llm
     entries = render.emailed(entries, no_llm)   # passing mentions: full list only
+    explored = render.emailed(explored)          # the explored items that could go in the email
+    explored.sort(key=lambda e: (-e["pick"]["consequence"], e["item"]["id"]))
+    # past the limit: the email says how many were left out (plain counts), the full list says which
+    for e in explored[patterns.EMAIL_MAX_EXPLORED:]:
+        next(r for r in decisions if r["id"] == e["item"]["id"])["explored_not_shown"] = True
+    total = len(entries) + len(explored)
+    entries += explored[:patterns.EMAIL_MAX_EXPLORED]
     log = [{"week": str(start), "id": r["id"], "tier": r["tier"], "broad_terms": ";".join(r.get("broad_terms", [])),
             "title": r["title"], "url": r["url"],
             "in_scope": "" if "pick" not in r and "screen" not in r else str(bool((r.get("pick") or {}).get("include"))).lower(),
             "why": (r.get("pick") or {}).get("why", "")} for r in decisions if use_llm]
-    meta = {"week_start": str(start), "items": len(items), "screen_passed": len(cands), "in_email": len(entries),
+    meta = {"week_start": str(start), "period": render.period(start), "items": len(items),
+            "screen_passed": len(cands), "in_email": len(entries), "in_scope": total,
             "explore_sampled": len(sampled), "explored_in_email": min(len(explored), patterns.EMAIL_MAX_EXPLORED),
+            "unreviewed": unreviewed(decisions),
             "full_list_only": [r["id"] for r in decisions if (r.get("pick") or {}).get("full_list_only")],
             "mode": "claude" if use_llm else ("no-llm test" if no_llm else "code-only"),
             "cost": ledger.summary() if ledger else None, "quiet": not entries}
@@ -137,11 +164,16 @@ def build(start: dt.date, use_llm: bool, cap: float | None = None, items: list[d
         facts = getattr(data, "standing", lambda _s: {})(start)
         before = json.loads(STATE.read_text()) if STATE.exists() else {}
         out["standing"] = facts
-        out["subject"] = render.subject(c["topic"], start)
         out["body"] = render.body(entries, any_claude=any(e["pick"]["source"] == "claude" for e in entries),
                                   methods_url=config.methods_url(c), slug=c["slug"], code_url=config.code_url(c),
                                   show_labels=bool(c.get("show_labels")), no_llm=no_llm,
-                                  standing=render.standing_lines(facts, before))
+                                  standing=render.standing_lines(facts, before), cut=(len(entries), total))
+        lead = render.lead_entry(entries, no_llm)
+        # the subject's one cheap call goes through the ledger (a reached cap stops the run); code-only and no-LLM
+        # runs use the top item's own sentence
+        out["subject"], meta["subject"] = subject.write(c["topic"], render.top_card(lead),
+                                                        lead["pick"]["why"] if lead else None,
+                                                        ledger if use_llm else None)
     return out
 
 
@@ -149,19 +181,34 @@ def publish_example(email_md: Path, start: dt.date, root: Path = Path(".")) -> P
     """posts/<slug>/<week>.md from an approved example's email file, exactly as approved, with example: true.
     The approved run's full list goes to lists/<week>.md. Emails no one."""
     c = config.load()
-    subject, _, body = email_md.read_text(encoding="utf-8").partition("\n\n")
-    subject = subject.removeprefix(render.text("example_prefix")).strip()
-    if not subject.startswith(c["topic"]) or not body.strip():
+    subj, _, body = email_md.read_text(encoding="utf-8").partition("\n\n")
+    subj = subj.removeprefix(render.text("example_prefix")).strip()
+    if not subj.startswith(c["topic"]) or not body.strip():
         raise SystemExit(f"{email_md} doesn't look like a {c['slug']} email")
     if render.NO_LLM_BANNER in body:
         raise SystemExit("that email was built without Claude (no-LLM test mode); it can't be published")
-    if f"week of {render.week_label(start)}" not in subject:
-        raise SystemExit(f"{email_md} is for another week ({subject})")
+    if not email_md.name.startswith(f"{start}_"):   # subjects carry no date: the run's file name says the week
+        raise SystemExit(f"{email_md} is for another week")
     full = email_md.with_name(email_md.name.replace(".md", ".full.md"))
     if full.exists():
         (root / "lists").mkdir(exist_ok=True)
         (root / "lists" / f"{start}.md").write_text(full.read_text(encoding="utf-8"), encoding="utf-8")
-    return posts.write_post(root, c["topic"], c["slug"], str(start), subject, body, example=True)
+    p = posts.write_post(root, c["topic"], c["slug"], str(start), subj, body, example=True)
+    add_front_matter(p, "period", render.period(start))
+    return p
+
+
+def add_front_matter(path: Path, key: str, value: str) -> bool:
+    """Add `key: "<value>"` (a JSON string, as topic-mail writes subject) before the post's closing --- line. A post
+    that already has the key is left alone (a sent post is what readers got, and the hub rejects a key written twice).
+    The hub reads `period` as an example's label when its topic sets period_from_post in site.yaml."""
+    text = path.read_text(encoding="utf-8")
+    meta, _ = posts.parse_front_matter(text)
+    if key in meta:
+        return False
+    end = text.find("\n---\n", 3)
+    path.write_text(text[:end] + f"\n{key}: {json.dumps(value, ensure_ascii=False)}" + text[end:], encoding="utf-8")
+    return True
 
 
 def main(argv=None) -> int:
@@ -208,7 +255,13 @@ def main(argv=None) -> int:
         print("No-LLM test mode: listing keyword matches with code-written reasons; this edition is never sent",
               file=sys.stderr)
 
-    e = build(start, use_llm, a.cap)
+    try:
+        e = build(start, use_llm, a.cap)
+    except llm.CapReached as exc:   # before any file, draft, send, post or log: the run fails and notify fires
+        print(f"::error::SPENDING LIMIT REACHED, nothing drafted or sent: {exc}. The limit (weekly_cap_usd in "
+              "config/topic.yaml) is about three times the biggest real run, so find out why this one cost more "
+              "before raising it (--cap raises it for one run).", file=sys.stderr)
+        return CAP_EXIT
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / f"{start}_{c['slug']}"
     stem.with_suffix(".json").write_text(json.dumps({"meta": e["meta"], "decisions": e["decisions"]}, indent=1,
@@ -232,6 +285,9 @@ def main(argv=None) -> int:
     held = []   # safety checks that turn a send into a draft; a topic adds its own (stale data, fetch errors, ...)
     if mode == "send" and c["llm"] and not use_llm:
         held.append("built without Claude")
+    if mode == "send" and e["meta"]["unreviewed"]:
+        held.append(f"{len(e['meta']['unreviewed'])} items were not reviewed by Claude (a model error): "
+                    + ", ".join(e["meta"]["unreviewed"]))
     if held:
         print("NOT SENDING: " + "; ".join(held) + ". Saving a draft instead.", file=sys.stderr)
         mode = "draft"
@@ -251,6 +307,7 @@ def main(argv=None) -> int:
         return HELD_EXIT
     if mode == "send" and posts.was_sent(r):
         p = posts.write_post(Path("."), c["topic"], c["slug"], str(start), e["subject"], e["body"])
+        add_front_matter(p, "period", e["meta"]["period"])
         Path("lists").mkdir(exist_ok=True)
         (Path("lists") / f"{start}.md").write_text(e["full_list"])
         if e.get("standing"):

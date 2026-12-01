@@ -18,8 +18,9 @@ def all_run_text(w):
 
 
 def test_weekly_triggers_and_inputs():
+    """No GitHub schedule (2026-12-01): only a dispatch starts the run; the scheduled one comes from the Worker."""
     w = load("weekly.yml")
-    assert w["on"]["schedule"]
+    assert list(w["on"]) == ["workflow_dispatch"]
     assert set(w["on"]["workflow_dispatch"]["inputs"]) == {"week", "mode", "example", "publish_example_from_run", "scheduled"}
     assert w["on"]["workflow_dispatch"]["inputs"]["mode"]["options"] == ["dry-run", "draft", "send"]
     assert w["on"]["workflow_dispatch"]["inputs"]["mode"]["default"] == "dry-run"
@@ -48,7 +49,7 @@ def test_scheduled_runs_send_only_when_send_enabled_is_true():
     assert mode["send-enabled"] == "${{ vars.SEND_ENABLED }}"
     assert "send-args" not in mode and "draft-args" not in mode and "automatic-events" not in mode
     assert mode["scheduled-args"] == "--scheduled --log-exploration --open-issues"   # --scheduled: missing secrets, a notice
-    assert list(w["on"]) == ["schedule", "workflow_dispatch"]   # send-mode's automatic events: schedule (no workflow_run)
+    assert mode["scheduled"] == "${{ inputs.scheduled }}"   # the only way a run becomes automatic: no schedule: trigger
 
 
 def test_example_goes_only_to_preview_to():
@@ -90,6 +91,12 @@ def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
     assert step(w, "mode")["with"]["scheduled"] == "${{ inputs.scheduled }}"
     text = (WF / "weekly.yml").read_text()
     assert "event_name" not in text and "github.event.schedule" not in text
+
+
+def test_no_workflow_has_a_github_schedule():
+    """GitHub's schedule fires hours late or not at all; the newsletter-cron Worker dispatches instead."""
+    for f in WF.glob("*.yml"):
+        assert "schedule" not in load(f.name)["on"], f.name
 
 
 def test_secrets_are_never_echoed():

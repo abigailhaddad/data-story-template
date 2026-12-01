@@ -46,9 +46,9 @@ def plain(action: dict) -> dict:
     return {"text": text, "rank": 1, "procedural": False}
 
 
-def shown(actions: list[dict]) -> list[dict]:
+def shown(actions: list[dict], limit: int | None = MAX_SHOWN) -> list[dict]:
     """The plain actions to show: duplicates collapsed, procedural lines dropped if anything else happened,
-    biggest steps first, at most MAX_SHOWN."""
+    biggest steps first, at most MAX_SHOWN (limit=None: all of them)."""
     seen, out = set(), []
     for a in actions or []:
         p = plain(a)
@@ -59,7 +59,13 @@ def shown(actions: list[dict]) -> list[dict]:
     real = [p for p in out if not p["procedural"]]
     out = real or out[:1]
     out.sort(key=lambda p: -p["rank"])
-    return out[:MAX_SHOWN]
+    return out if limit is None else out[:limit]
+
+
+def cut(actions: list[dict]) -> int:
+    """How many actions MAX_SHOWN left out (0 when all fit). Duplicates and dropped procedural lines don't count:
+    they are the same step or bookkeeping, not actions left out. The email says this number (render.entry_md)."""
+    return len(shown(actions, None)) - len(shown(actions))
 
 
 def top_rank(actions: list[dict]) -> int:

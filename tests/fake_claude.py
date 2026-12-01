@@ -1,7 +1,7 @@
 """Canned Claude answers for the sample week, so the Claude path is tested without a key or any spend."""
 import re
 
-from story import classify
+from story import classify, subject
 
 PICKS = {
     "SR-2026-0101": dict(include=True, label="Lead and pipes", centrality="main", consequence=3,
@@ -33,9 +33,16 @@ PICKS = {
                          quote="will hold a hearing on water utility rates and assistance for low-income households"),
 }
 OUT_OF_SCOPE = {"SR-2026-0106", "SR-2026-0108", "SR-2026-0110"}
+# The subject call's options, longest first: the first adds a date, the second a number the top item doesn't state.
+SUBJECT = ["Utilities must replace lead service lines by Nov 2036",
+           "Utilities must replace 9 million lead service lines",
+           "Water systems must replace lead service lines"]
 
 
 def parse(model, output_cls, system, user, ledger, purpose, max_tokens, effort):
+    ledger.check(model, len(system) + len(user), max_tokens)   # as llm.parse does before every call
+    if output_cls is subject.Options:
+        return subject.Options(options=SUBJECT)
     item_id = re.search(r"SR-\d{4}-\d{4}", purpose).group(0)
     if output_cls is classify.Screen:
         return classify.Screen(relevant=item_id not in OUT_OF_SCOPE, reason="canned")

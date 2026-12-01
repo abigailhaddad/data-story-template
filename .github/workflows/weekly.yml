@@ -1,20 +1,20 @@
 # The weekly email. Stages: load (src/story/data.py) -> keyword screen (patterns.py) -> Claude screen and pick
-# (models, prompts and the cost cap in config/topic.yaml) -> code checks -> render -> send.
+# (models, prompts and the spending limit in config/topic.yaml) -> code checks -> render -> send.
 #
 # Secrets: BUTTONDOWN_API_KEY, ANTHROPIC_API_KEY (Claude topics), PREVIEW_TO (the address for example copies).
 # None of them is ever printed. Until BUTTONDOWN_API_KEY (and, for a Claude topic, ANTHROPIC_API_KEY) are set, the
 # scheduled run prints a notice and stops: it does nothing and doesn't fail.
+# There is no GitHub schedule: GitHub's `schedule:` started runs hours late or not at all. The scheduled run is a
+# dispatch with scheduled: true, which acts exactly as a scheduled run. For a Federal Data Stories topic the
+# newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/worker.js, its JOBS table) sends that dispatch.
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
-# A send held by a safety check saves a draft and exits 3; the run then fails and the notify job opens an issue.
-# posts/ and lists/ are committed only after a real send or a published example.
-# GitHub starts scheduled runs hours late or not at all, so the Federal Data Stories pipelines are started by the
-# newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/): a dispatch with scheduled: true acts exactly as
-# the scheduled run.
+# A send held by a safety check (built without Claude, or an item Claude never reviewed) saves a draft and exits 3;
+# the run then fails and the notify job opens an issue. A reached spending limit exits 4 before anything is drafted,
+# sent or saved; the run fails the same way. posts/ and lists/ are committed only after a real send or a published
+# example.
 name: Weekly email
 
 on:
-  schedule:
-    - cron: "0 14 * * 1"   # Mondays 14:00 UTC, for the previous Monday-Sunday
   workflow_dispatch:
     inputs:
       week:
@@ -93,7 +93,9 @@ jobs:
           scheduled-args: --scheduled --log-exploration --open-issues
       - name: Build the week
         # exit 3 = held: a safety check turned the send into a draft, which is saved. This step records held=true and
-        # passes, so the exploration log is still committed below, and the last step fails the run.
+        # passes, so the exploration log is still committed below, and the last step fails the run. Exit 4 = the
+        # spending limit was reached: nothing was written, drafted or sent, and this step fails (as does any other
+        # non-zero exit).
         id: build
         if: inputs.publish_example_from_run == ''
         env:

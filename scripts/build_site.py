@@ -62,10 +62,14 @@ def github_links(md: str, repo: str, root: Path = ROOT) -> str:
 
 
 def edition_label(p: dict) -> str:
+    """'Sent November 24, 2026'; for an example, never emailed, the week it covers: its `period` front matter, or
+    the same wording worked out from its week."""
     week = dt.date.fromisoformat(p["week"])
     if p.get("example") == "true":
+        if p.get("period"):
+            return p["period"]
         end = week + dt.timedelta(days=6)
-        return text("site_edition_example").format(start=f"{week:%b} {week.day}", end=f"{end:%b} {end.day}")
+        return text("period").format(start=f"{week:%b} {week.day}", end=f"{end:%b} {end.day}")
     sent = dt.datetime.fromisoformat(p["sent_at"].replace("Z", "+00:00"))
     return text("site_edition_sent").format(date=f"{sent:%B} {sent.day}, {sent.year}")
 

@@ -3,11 +3,17 @@ are each entry's "what it does" sentence, which arrives already checked. Passing
 in the full list only. See HOUSE_STYLE.md for the rules; each
 one has a test in tests/test_render.py. The footer line comes from topic-mail (topic_mail.footer).
 
+    **Top item**
+
     The Bureau of Water Quality issued [SR-2026-0101](link) this week. It requires ...      <- the lead
+
+    **What else happened this week**
 
     [SR-2026-0102](link) · Proposed Maximum Contaminant Levels for Four Additional PFAS Compounds
     Office of Drinking Water · Nov 18 · Proposed; comments due Jan 20, 2027
     Proposes enforceable limits for four more PFAS compounds in public water systems.
+
+    This email shows 4 of the 5 items on this topic this week.     <- only when a limit cut the list
 
     ---
     Written with Claude. [How this is made](link) · [Code](link)
@@ -87,6 +93,9 @@ def entry_md(entry: dict, with_label: bool) -> str:
     facts = ([f"*{p['label']}*"] if with_label else []) + [readable(it.get("agency") or ""),
                                                         actions.day(it["date"], with_year=False)]
     facts += [a["text"] for a in actions.shown(it.get("actions"))]
+    more = actions.cut(it.get("actions"))   # a limit left actions out: say how many
+    if more:
+        facts.append(text("more_actions_one") if more == 1 else text("more_actions").format(n=more))
     return "  \n".join([first, " · ".join(x for x in facts if x), p["why"]])
 
 
@@ -101,25 +110,45 @@ def emailed(entries: list[dict], no_llm: bool = False) -> list[dict]:
     return entries if no_llm else [e for e in entries if e["pick"].get("centrality") != "passing" and e["pick"].get("why")]
 
 
+def lead_entry(entries: list[dict], no_llm: bool = False) -> dict | None:
+    """The email's top item: the most significant entry that can lead, or None (a no-LLM test build has none)."""
+    return None if no_llm else next((e for e in sorted(emailed(entries, no_llm), key=key) if can_lead(e)), None)
+
+
+def top_card(entry: dict | None) -> str | None:
+    """The top item as the email shows it, field by field: what the subject is written from and checked against."""
+    if entry is None:
+        return None
+    it, p = entry["item"], entry["pick"]
+    return "\n".join(x for x in (f"ID: {it['id']}", f"Agency: {readable(it.get('agency') or '')}",
+                                 f"Title: {display_title(it.get('title'))}" if display_title(it.get("title")) else "",
+                                 f"What it does: {p['why']}") if x)
+
+
 def body(entries: list[dict], *, any_claude: bool, methods_url: str, slug: str, code_url: str = "",
-         show_labels: bool = False, no_llm: bool = False, standing: list[str] | None = None) -> str:
+         show_labels: bool = False, no_llm: bool = False, standing: list[str] | None = None,
+         cut: tuple[int, int] | None = None) -> str:
+    """The email. cut = (shown, total) when a limit (patterns.EMAIL_MAX_EXPLORED) left items out: the email then
+    says so with those plain counts. Nothing is said when nothing was cut."""
     full = sorted(emailed(entries, no_llm), key=key)
     out = [NO_LLM_BANNER] if no_llm else []
-    lead = None if no_llm else next((e for e in full if can_lead(e)), None)
+    lead = lead_entry(entries, no_llm)
     if lead:
-        out.append(lead_md(lead))
+        out += [f"**{text('top_section')}**", lead_md(lead)]
     out.extend(standing or [])
     rest = [e for e in full if e is not lead]
+    if lead and rest:
+        out.append(f"**{text('rest_section')}**")
     with_label = labels_shown(rest, show_labels)
     out.extend(entry_md(e, with_label) for e in rest)
+    if cut and cut[1] > cut[0]:
+        out.append(text("cut_note").format(shown=cut[0], total=cut[1]))
     # topic-mail's footer line (its words are in topic-mail's text.yaml), after a --- rule of this template's own
     out.append("---\n" + footer(methods_url, code_url, claude=any_claude, slug=slug))
     return "\n\n".join(out) + "\n"
 
 
-def week_label(start: dt.date) -> str:
-    return f"{start:%b} {start.day}"
-
-
-def subject(topic: str, start: dt.date) -> str:
-    return text("subject").format(topic=topic, week=week_label(start))
+def period(start: dt.date) -> str:
+    """The week an edition covers, 'Week of Nov 16–Nov 22': the post's `period` front matter. Never in a subject."""
+    end = start + dt.timedelta(days=6)
+    return text("period").format(start=f"{start:%b} {start.day}", end=f"{end:%b} {end.day}")

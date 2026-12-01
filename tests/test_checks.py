@@ -39,3 +39,41 @@ def test_sentence_must_not_open_with_the_agency():
 def test_no_hype_or_advice():
     assert any("banned" in p for p in checks.check_sentence("Sets a landmark lead line rule for systems.", ITEM))
     assert any("banned" in p for p in checks.check_sentence("Requires lead lines out; you should comment.", ITEM))
+
+
+# Retries: one with the problems; one more only when that answer fails on length alone
+def _picker(answers, calls):
+    from story import classify
+
+    def parse(model, output_cls, system, user, ledger, purpose, max_tokens, effort):
+        calls.append(user)
+        return classify.Pick(include=True, label="Other", centrality="main", consequence=2,
+                             what_it_does=answers[len(calls) - 1], quote="each system shall test for lead every year")
+    return parse
+
+
+RETRY_ITEM = {"id": "SR-1", "title": "Lead Testing", "agency": "Water Quality Bureau", "date": "2026-11-18", "actions": [],
+        "text": "Each system shall test for lead every year at every school and child care center it serves."}
+LONG = "Requires " + " ".join(["water"] * 26) + "."           # 27 words
+LONGER = "Requires " + " ".join(["water"] * 28) + "."
+
+
+def test_a_sentence_that_fails_only_on_length_twice_gets_one_more_try(monkeypatch):
+    from story import classify, llm
+    calls = []
+    monkeypatch.setattr(llm, "parse", _picker([LONGER, LONG, "Requires lead tests every year at schools."], calls))
+    p = classify.pick_item(RETRY_ITEM, [], llm.Ledger(1.0))
+    assert len(calls) == 3 and p["source"] == "claude" and p["why"] == "Requires lead tests every year at schools."
+    assert f"at most {checks.SHORTER} words" in calls[2]
+
+
+def test_otherwise_one_retry_then_full_list_only(monkeypatch):
+    from story import classify, llm
+    calls = []
+    monkeypatch.setattr(llm, "parse", _picker(["Requires 12 tests.", LONG, "Requires 15 tests."], calls))   # a number, then length
+    p = classify.pick_item(RETRY_ITEM, [], llm.Ledger(1.0))
+    assert len(calls) == 3 and p["full_list_only"]                    # the second failed only on length: one more
+    calls.clear()
+    monkeypatch.setattr(llm, "parse", _picker(["Requires 12 tests.", "Requires 14 tests.", "never asked"], calls))
+    p = classify.pick_item(RETRY_ITEM, [], llm.Ledger(1.0))
+    assert len(calls) == 2 and p["full_list_only"] and p["rejected"] == "Requires 14 tests."

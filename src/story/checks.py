@@ -14,6 +14,8 @@ import re
 from .names import readable
 
 MAX_WORDS = 25
+SHORTER = 18          # what a sentence that failed only on length is asked for: well under MAX_WORDS
+TOO_LONG = "sentence has"   # the start of the length problem (classify.only_too_long)
 MIN_QUOTE_WORDS = 6
 ALLOWED_NAMES = {"U.S.", "US", "United States"}
 MONTHS = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -69,7 +71,7 @@ def check_sentence(sentence: str, item: dict) -> list[str]:
     if n == 0:
         return ["empty sentence"]
     if n > MAX_WORDS:
-        problems.append(f"sentence has {n} words; the limit is {MAX_WORDS}")
+        problems.append(f"{TOO_LONG} {n} words; the limit is {MAX_WORDS}")
     missing = [x for x in names_in(sentence) if x not in ALLOWED_NAMES and x.lower() not in source.lower()]
     if missing:
         problems.append(f"names not in the source: {missing}")

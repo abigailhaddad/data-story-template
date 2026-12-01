@@ -21,6 +21,19 @@ from .config import load
 FIX = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 
+def judge_all(recall: list[dict], negatives: list[dict], c: dict, ledger) -> list[dict]:
+    rows = []
+    for kind, items in (("recall", recall), ("negative", negatives)):
+        for it in items:
+            rec = run.judge(it, screen.screen(it), "main", c, True, ledger)
+            p = rec.get("pick") or {}
+            kept = bool(p.get("include")) and p.get("source") == "claude"
+            rows.append({"set": kind, "id": it["id"], "kept": kept, "centrality": p.get("centrality"),
+                         "why": p.get("why"), "problems": p.get("problems"),
+                         "ok": kept if kind == "recall" else not kept})
+    return rows
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="story-eval")
     ap.add_argument("--out", type=Path, default=Path("out"))
@@ -33,15 +46,11 @@ def main(argv=None) -> int:
     recall = json.loads((FIX / "recall.json").read_text())["items"]
     negatives = json.loads((FIX / "negatives.json").read_text())["model"]
     ledger = llm.Ledger(a.cap)
-    rows = []
-    for kind, items in (("recall", recall), ("negative", negatives)):
-        for it in items:
-            rec = run.judge(it, screen.screen(it), "main", c, True, ledger)
-            p = rec.get("pick") or {}
-            kept = bool(p.get("include")) and p.get("source") == "claude"
-            rows.append({"set": kind, "id": it["id"], "kept": kept, "centrality": p.get("centrality"),
-                         "why": p.get("why"), "problems": p.get("problems"),
-                         "ok": kept if kind == "recall" else not kept})
+    try:
+        rows = judge_all(recall, negatives, c, ledger)
+    except llm.CapReached as exc:
+        print(f"::error::Eval stopped: {exc}. Nothing was scored; raise --cap if the sets grew.", file=sys.stderr)
+        return 1
     summary = {"recall": f"{sum(r['ok'] for r in rows if r['set'] == 'recall')}/{len(recall)}",
                "negatives_rejected": f"{sum(r['ok'] for r in rows if r['set'] == 'negative')}/{len(negatives)}",
                "wrong": [r["id"] for r in rows if not r["ok"]], "cost": ledger.summary()}

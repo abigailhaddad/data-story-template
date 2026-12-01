@@ -31,17 +31,61 @@ agency_names: {}
 # ("Written with Claude. [How this is made](…) · [Code](…)") is topic-mail's: its words are in topic-mail's text.yaml.
 # how_made here is the site's heading for the methods section.
 text:
-  subject: "{topic}: week of {week}"
+  subject: "{topic}: {top}"                # no date; {top} is written for the top item (subject: below)
+  top_section: Top item                    # the heading over the lead
+  rest_section: What else happened this week   # the heading over the other items, after a lead
   lead: "{who} issued {link} this week. It {what}"
+  # when a limit (patterns.EMAIL_MAX_EXPLORED) leaves items out: plain counts, nothing about how they were found
+  cut_note: "This email shows {shown} of the {total} items on this topic this week."
+  more_actions: "{n} more actions not listed"   # an item's facts line, when actions.MAX_SHOWN cuts its actions
+  more_actions_one: 1 more action not listed
   example_prefix: "[Example] "
   no_llm_test_prefix: "[No-LLM test] "
   no_llm_banner: "**Test build without Claude: these are keyword matches, not picks. Not for sending.**"
   how_made: How this is made
-  site_edition_example: "Week of {start}–{end}"
+  # the week an edition covers: the post's `period` front matter (the hub's label for an example) and the
+  # site's label for an example edition
+  period: "Week of {start}–{end}"
   site_edition_sent: Sent {date}
   site_no_editions: No editions yet.
   site_rss: RSS
   site_editions: Editions
+
+# --- the subject -------------------------------------------------------------
+# "<topic>: <a short version of the top item>", with no date (2026-12-01: the email's own date shows when it was
+# sent; the week an edition covers is the post's `period`). One cheap call (models.subject) sees only the top item as
+# the email shows it and writes three options, longest first. Code (src/story/subject.py) takes the first that fits
+# max_chars and passes its checks: no date, every number and name in the top item, no word from needs_support the
+# top item doesn't use, nothing in banned. If none passes, the call fails, or the topic is code-only, the subject is
+# the top item's own sentence cut at a word. An email with no top item gets the topic's name alone.
+subject:
+  max_chars: 60                   # the written part, after "<topic>: "; most phones show 60-70 characters
+  allowed_names: ["U.S", "US", "United", "States"]
+  needs_support:                  # each a regex: usable only when the top item says it too
+    - '\bpass(?:es|ed|ing)?\b'
+    - '\bsign(?:s|ed|ing)?\b'
+    - '\blaws?\b'
+    - '\bapprov\w*'
+    - '\bfinal\w*'
+    - '\bwill\b'
+    - '\btakes? effect\b'
+    - '\beffective\b'
+  # "would require" in the top item may not become "requires": each is followed by the verb it governs
+  keep_modal: '\b(would|could|may|might|plans? to|proposes? to|seeks? to)\s+(?:not\s+)?([a-z]+)'
+  banned: '\b(?:week of|this week|last week|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|shocking|massive|landmark|sweeping|historic|groundbreaking|game[- ]chang\w*|crucial|pivotal|you should|worth (?:watching|reading)|keep an eye)\b|[?!]'
+  prompt: |-
+    You write the email subject line for "<<NAME>>", a weekly email. The code puts "<<PREFIX>>" in front of what you write, so write ONLY the rest.
+
+    Rules:
+    - At most <<MAX>> characters, counting spaces. Shorter is fine.
+    - No date, no day of the week, no "this week". No emoji. No hype words. No question marks, exclamation marks or quotation marks.
+    - Use only facts in the TOP ITEM below. Do not add anything from outside knowledge.
+    - Keep its strength of language: "would" stays "would", "proposes" stays "proposes", "may" is not "will".
+    - Any number must be copied from the TOP ITEM. Use names and abbreviations only as the TOP ITEM writes them.
+    - Do not repeat the email's name; it is already in front.
+    - Plain words, sentence case, no ending period.
+
+    Give THREE options, from longest to shortest. The first may be up to <<MAX>> characters; make the last about 40 characters. Every option must keep the most important fact. The code uses the first option that fits and passes its checks.
 
 # --- Claude ------------------------------------------------------------------
 # false makes this a code-only topic: no Claude calls, every sentence comes from the source's own fields, and the
@@ -50,10 +94,11 @@ llm: true
 models:
   screen: claude-haiku-5-5
   pick: claude-sonnet-5-5
+  subject: claude-haiku-5-5       # the subject's one cheap call
 prices_per_million_tokens:        # dollars per million tokens, for the cap; keep in step with Anthropic's price list
   claude-haiku-5-5: {input: 0.1, output: 0.5}
   claude-sonnet-5-5: {input: 2.0, output: 10.0}
-weekly_cap_usd: 1.0               # hard cap per run; STORY_WEEKLY_CAP_USD overrides it
+weekly_cap_usd: 1.0
 
 # The closed label set. Claude may use only these. The email shows labels only when show_labels is true AND every
 # item in that email has one.

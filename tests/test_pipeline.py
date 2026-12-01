@@ -1,12 +1,13 @@
 """The whole run, without keys and with canned Claude answers. Nothing here touches the network."""
 import datetime as dt
+import re
 
 import pytest
 
 import fake_claude
 from topic_mail import HELD_EXIT, checks, posts
 
-from story import llm, render, run
+from story import classify, llm, patterns, render, run
 
 WEEK = dt.date(2026, 11, 16)
 
@@ -23,7 +24,7 @@ def no_keys(monkeypatch, tmp_path):
 def test_dry_run_without_keys_writes_an_email(no_keys):
     assert run.main(["--week", str(WEEK), "--out", "out"]) == 0
     email = (no_keys / "out" / f"{WEEK}_water.md").read_text()
-    assert email.startswith("Drinking water in the Sample Register: week of Nov 16")
+    assert email.startswith("Drinking water in the Sample Register\n\n")   # no top item in a no-LLM build: the name alone
     assert render.NO_LLM_BANNER in email
     assert not (no_keys / "posts").exists() and not (no_keys / "lists").exists()
 
@@ -73,7 +74,12 @@ def test_claude_path_with_canned_answers(no_keys, monkeypatch):
     monkeypatch.setattr(llm, "parse", fake_claude.parse)
     e = run.build(WEEK, use_llm=True)
     b, m = e["body"], e["meta"]
-    assert b.split("\n\n")[0].startswith("The Bureau of Water Quality issued [SR-2026-0101]")
+    assert b.split("\n\n")[:2] == ["**Top item**", b.split("\n\n")[1]]
+    assert b.split("\n\n")[1].startswith("The Bureau of Water Quality issued [SR-2026-0101]")
+    assert b.split("\n\n")[2] == "**What else happened this week**"
+    assert e["subject"] == "Drinking water in the Sample Register: Water systems must replace lead service lines"
+    assert [d["value"] for d in m["subject"]["turned_down"]] == fake_claude.SUBJECT[:2]   # a date; a number not stated
+    assert m["unreviewed"] == [] and "This email shows" not in b                          # nothing cut
     assert m["full_list_only"] == ["SR-2026-0111"]                      # invented "45 days": kept off the email
     assert "SR-2026-0111" not in b and "failed the checks" in e["full_list"]
     assert "SR-2026-0107" not in b                                       # declined by Claude
@@ -99,6 +105,8 @@ def test_real_send_saves_post_and_list_and_says_so(no_keys, monkeypatch):
     post = (no_keys / "posts" / "water" / f"{WEEK}.md").read_text()
     assert post.startswith("---\ntopic: \"Drinking water in the Sample Register\"\nslug: water\n")
     assert "example: true" not in post
+    meta, _ = posts.parse_front_matter(post)
+    assert meta["period"] == "Week of Nov 16–Nov 22" and "Nov" not in meta["subject"]   # the week: period, never the subject
     assert (no_keys / "lists" / f"{WEEK}.md").exists()
     assert "sent=true" in out.read_text()
     assert not checks.post_problems(no_keys, {"water": "Drinking water in the Sample Register"})
@@ -130,8 +138,19 @@ def test_publish_example(no_keys, monkeypatch):
     assert run.main(["--week", str(WEEK), "--publish-example", str(email)]) == 0
     post = (no_keys / "posts" / "water" / f"{WEEK}.md").read_text()
     assert "example: true" in post and "[Example]" not in post and e["body"].strip() in post
+    assert posts.parse_front_matter(post)[0]["period"] == "Week of Nov 16–Nov 22"
     assert (no_keys / "lists" / f"{WEEK}.md").read_text() == e["full_list"]
     assert not checks.post_problems(no_keys, {"water": "Drinking water in the Sample Register"})
+
+
+def test_publish_example_checks_the_week_by_file_name(no_keys, monkeypatch):
+    """Subjects carry no date, so the approved email's file name (<week>_<slug>.md) says which week it is."""
+    monkeypatch.setattr(llm, "parse", fake_claude.parse)
+    e = run.build(WEEK, use_llm=True)
+    other = no_keys / "2026-11-09_water.md"
+    other.write_text("[Example] " + e["subject"] + "\n\n" + e["body"])
+    with pytest.raises(SystemExit, match="another week"):
+        run.publish_example(other, WEEK, root=no_keys)
 
 
 def test_a_no_llm_build_cannot_be_published(no_keys):
@@ -158,10 +177,105 @@ def test_cap_stops_calls_before_they_happen():
         ledger.check(llm.PICK_MODEL, 1000, 4000)
 
 
-def test_reached_cap_keeps_everything_off_the_email_but_in_the_full_list(no_keys):
-    e = run.build(WEEK, use_llm=True, cap=0.0)   # the cap check runs before any API call
-    assert e["meta"]["quiet"] and e["body"] is None
-    assert e["full_list"].count("not in the email (cap)") == e["meta"]["screen_passed"]
+def test_the_running_tally_stops_the_run_too():
+    """A call that cost more than its estimate: the ledger raises once the tally passes the cap."""
+    class Usage:
+        input_tokens, output_tokens = 1_000_000, 1_000_000
+    ledger = llm.Ledger(cap=1.0)
+    with pytest.raises(llm.CapReached):
+        ledger.add(llm.PICK_MODEL, Usage(), "pick SR-1")
+
+
+@pytest.mark.parametrize("mode", ["send", "draft", "dry-run"])
+def test_a_reached_cap_fails_the_run_with_nothing_drafted_sent_or_saved(no_keys, monkeypatch, capsys, mode):
+    """2026-12-01: no partial email. Exit 4 (not the held 3), before any file, draft, send, post or log."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("BUTTONDOWN_API_KEY", "test-key")
+    out = no_keys / "gh_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setattr(llm, "parse", fake_claude.parse)   # never reached: the up-front check refuses the first call
+    monkeypatch.setattr("story.send.send", lambda *a, **k: pytest.fail("drafted or sent after the cap"))
+    assert run.CAP_EXIT == 4 != HELD_EXIT
+    assert run.main(["--week", str(WEEK), "--mode", mode, "--cap", "0", "--out", "out",
+                     "--log-exploration"]) == run.CAP_EXIT
+    assert "SPENDING LIMIT REACHED" in capsys.readouterr().err
+    for d in ("out", "posts", "lists", "state", "exploration"):
+        assert not (no_keys / d).exists(), d
+    assert not out.exists()
+
+
+def test_a_cap_reached_mid_run_also_stops_it(no_keys, monkeypatch):
+    """Not only the first call: a cap reached at any item, the subject included, raises out of build."""
+    calls = []
+
+    def costly(model, output_cls, system, user, ledger, purpose, max_tokens, effort):
+        calls.append(purpose)
+        if len(calls) == 5:
+            raise llm.CapReached("spent $1.010, over the $1.00 cap")
+        return fake_claude.parse(model, output_cls, system, user, ledger, purpose, max_tokens, effort)
+    monkeypatch.setattr(llm, "parse", costly)
+    with pytest.raises(llm.CapReached):
+        run.build(WEEK, use_llm=True)
+    monkeypatch.setattr(llm, "parse", lambda *a, **k: (_ for _ in ()).throw(llm.CapReached("x"))
+                        if a[5] == "subject" else fake_claude.parse(*a, **k))
+    with pytest.raises(llm.CapReached):
+        run.build(WEEK, use_llm=True)
+
+
+def refusing(item_id):
+    def parse(model, output_cls, system, user, ledger, purpose, max_tokens, effort):
+        if output_cls is classify.Pick and item_id in purpose:
+            return None   # a refusal or an answer that didn't parse
+        return fake_claude.parse(model, output_cls, system, user, ledger, purpose, max_tokens, effort)
+    return parse
+
+
+def test_an_item_claude_never_reviewed_holds_the_send(no_keys, monkeypatch, capsys):
+    """2026-12-01: a run with a model error doesn't send. The draft is saved, the run fails (exit 3), notify fires;
+    the email carries no note about it."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("BUTTONDOWN_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "parse", refusing("SR-2026-0102"))
+    calls = []
+    monkeypatch.setattr("story.send.send", lambda *a, **k: calls.append(a) or {"action": "created draft", "status": "draft"})
+    assert run.main(["--week", str(WEEK), "--mode", "send", "--out", "out"]) == HELD_EXIT
+    assert [c[5] for c in calls] == ["draft"] and not (no_keys / "posts").exists()
+    assert "1 items were not reviewed by Claude (a model error): SR-2026-0102" in capsys.readouterr().err
+    assert "[SR-2026-0102]" not in calls[0][3]
+    assert "not reviewed" not in calls[0][3].lower()
+    full = (no_keys / "out" / f"{WEEK}_water.full.md").read_text()
+    assert "SR-2026-0102" in full and "not reviewed by Claude" in full
+
+
+def test_an_explored_item_claude_never_reviewed_holds_the_send_too(no_keys, monkeypatch):
+    monkeypatch.setattr(llm, "parse", refusing("SR-2026-0109"))
+    e = run.build(WEEK, use_llm=True)
+    assert e["meta"]["unreviewed"] == ["SR-2026-0109"]
+
+
+def test_a_draft_with_an_unreviewed_item_is_saved_as_asked(no_keys, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "parse", refusing("SR-2026-0102"))
+    monkeypatch.setattr("story.send.send", lambda *a, **k: {"action": "created draft", "status": "draft"})
+    assert run.main(["--week", str(WEEK), "--mode", "draft", "--out", "out"]) == 0
+
+
+def test_a_limit_that_cuts_the_list_is_said_with_plain_counts(no_keys, monkeypatch):
+    """When EMAIL_MAX_EXPLORED leaves an item out, the email says 'N of M' (real items: each one Claude put in scope
+    with a checked sentence). It says nothing about how they were found; the full list names the one left out."""
+    monkeypatch.setattr(llm, "parse", fake_claude.parse)
+    whole = run.build(WEEK, use_llm=True)
+    n = whole["meta"]["in_email"]
+    assert "This email shows" not in whole["body"] and whole["meta"]["in_scope"] == n
+    monkeypatch.setattr(patterns, "EMAIL_MAX_EXPLORED", 0)
+    e = run.build(WEEK, use_llm=True)
+    assert e["meta"]["in_email"] == n - 1 and e["meta"]["in_scope"] == n
+    note = f"This email shows {n - 1} of the {n} items on this topic this week."
+    assert note in e["body"] and "[SR-2026-0109]" not in e["body"]
+    words = re.sub(r"\]\([^)]*\)", "]", e["body"]).lower()   # link targets aside
+    assert not any(w in words for w in ("explor", "keyword", "search", "sample", "outside", "cap"))
+    line = next(x for x in e["full_list"].splitlines() if "SR-2026-0109" in x)
+    assert "left out of the email: over the limit" in line
 
 
 def test_code_only_topic(no_keys, monkeypatch):
