@@ -96,7 +96,7 @@ models:
   screen: claude-haiku-5-5
   pick: claude-sonnet-5-5
   subject: claude-haiku-5-5       # the subject's one cheap call
-prices_per_million_tokens:        # dollars per million tokens, for the cap; keep in step with Anthropic's price list
+prices_per_million_tokens:        # dollars per million tokens, for the cap: Anthropic list prices (tests/test_prices.py)
   claude-haiku-5-5: {input: 0.1, output: 0.5}
   claude-sonnet-5-5: {input: 2.0, output: 10.0}
 # Hard cap per run, in dollars (STORY_WEEKLY_CAP_USD overrides it). Reaching it fails the run before anything is
