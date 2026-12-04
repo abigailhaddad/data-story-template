@@ -87,3 +87,16 @@ def test_a_tag_routes_through_topic_mail(monkeypatch):
     monkeypatch.setattr(topic_mail, "send", lambda *a, **k: seen.update(a=a, k=k) or {"status": "draft"})
     send.send("My topic", "water", "Subject", "Body", "2026-11-16", "draft")
     assert seen["a"][0] == "My topic" and seen["k"]["edition"] == "2026-11-16"
+
+
+@pytest.mark.parametrize("mode", ["dry-run", "draft", "send"])
+def test_refuses_a_list_with_no_blank_line_above_it(fake, mode):
+    body = "## Heading\n\n*Decisions*\n- A v. B\n- C v. D\n"   # Buttondown folds this into one paragraph
+    with pytest.raises(send.SendError, match="blank line"):
+        send.whole_list("water", "Subject", body, "2026-11-16", mode)
+    assert fake.calls == []   # nothing reached Buttondown
+
+
+def test_a_list_after_a_blank_line_goes_through(fake):
+    r = send.whole_list("water", "Subject", "*Decisions*\n\n- A v. B\n- C v. D\n", "2026-11-16", "draft")
+    assert r["status"] == "draft"

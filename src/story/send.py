@@ -70,6 +70,11 @@ def whole_list(slug: str, subject: str, body: str, edition: str, mode: str,
         raise SendError(f"mode must be dry-run, draft or send, not {mode!r}")
     if body.lstrip().startswith("---"):
         raise SendError("body starts with '---', which Buttondown reads as front matter")
+    from topic_mail import checks   # the same check topic-mail's send() makes, for the no-tag path too
+    problems = checks.list_problems(body)
+    if problems:
+        raise SendError("body has a list Buttondown would fold into the paragraph above it (add a blank line "
+                        "before the list):\n" + "\n".join(problems))
     key = api_key or os.environ.get("BUTTONDOWN_API_KEY")
     if not key:
         raise SendError("BUTTONDOWN_API_KEY is not set")
