@@ -38,3 +38,19 @@ def week(start: dt.date) -> list[dict]:
         if missing:
             raise ValueError(f"{it.get('id')}: missing {missing}")
     return items
+
+
+# A week with nothing to send looks exactly like a source that failed or went stale. run.py ends a quiet week only
+# after this returns no problems; any problem fails the run (and the notify job opens an issue).
+# REPLACE the body for your source: return a list of plain-English problems, [] when the source is fine. Check
+# freshness (is the source's newest item recent enough for a week that has ended?) and coverage (did the fetch return
+# the usual number of rows, at least a minimum?). Then set FRESHNESS_PLACEHOLDER to False; tests/test_freshness.py
+# fails in a topic's repo until you do.
+FRESHNESS_PLACEHOLDER = True
+
+
+def freshness_problems(start: dt.date) -> list[str]:
+    """Placeholder for the toy source: its data is the sample files, so it only checks that they are there."""
+    if not any(SAMPLE.glob("*.json")):
+        return [f"no sample data files in {SAMPLE}"]
+    return []

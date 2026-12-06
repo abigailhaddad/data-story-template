@@ -26,7 +26,7 @@ def test_weekly_triggers_and_inputs():
     assert w["on"]["workflow_dispatch"]["inputs"]["mode"]["default"] == "dry-run"
 
 
-PIN = "@368f74fb37ae2ca07fbb350b0a20e444f02659fb"   # topic-mail's commit, the same as in pyproject.toml
+PIN = "@15335284bae4b61bf3212f8d4fb349de39259eed"   # topic-mail's commit, the same as in pyproject.toml
 
 
 def step(w, id_):
