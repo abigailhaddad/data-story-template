@@ -32,7 +32,7 @@ import os
 import sys
 from pathlib import Path
 
-from topic_mail import HELD_EXIT, posts
+from topic_mail import HELD_EXIT, posts, quiet_exit
 
 from . import classify, config, data, explore, llm, patterns, render, screen, subject
 
@@ -276,8 +276,14 @@ def main(argv=None) -> int:
             print(json.dumps({"issues_opened": explore.open_issues(props)}))
         output(explored=True)
     if e["meta"]["quiet"]:
+        # A quiet week looks exactly like a source that failed or went stale, so it ends only after the freshness
+        # check (data.freshness_problems) and the model-review check found nothing wrong; otherwise the run fails
+        # and the notify job opens an issue.
         print("Nothing passed this week; no email.", file=sys.stderr)
-        return 0
+        problems = list(data.freshness_problems(start))
+        if e["meta"]["unreviewed"]:
+            problems.append(f"{len(e['meta']['unreviewed'])} items were not reviewed by Claude (a model error)")
+        return quiet_exit(problems, c["slug"])
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"])
     print(f"wrote {stem.with_suffix('.md')}", file=sys.stderr)
 
@@ -306,7 +312,8 @@ def main(argv=None) -> int:
         print("HELD: the send was saved as a draft, not sent: " + "; ".join(held), file=sys.stderr)
         return HELD_EXIT
     if mode == "send" and posts.was_sent(r):
-        p = posts.write_post(Path("."), c["topic"], c["slug"], str(start), e["subject"], e["body"])
+        post_subject, post_body, sent_at = posts.sent_copy(r, e["subject"], e["body"])   # a rerun: what readers got
+        p = posts.write_post(Path("."), c["topic"], c["slug"], str(start), post_subject, post_body, sent_at=sent_at)
         add_front_matter(p, "period", e["meta"]["period"])
         Path("lists").mkdir(exist_ok=True)
         (Path("lists") / f"{start}.md").write_text(e["full_list"])

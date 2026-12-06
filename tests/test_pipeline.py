@@ -165,6 +165,26 @@ def test_quiet_week_sends_nothing(no_keys, monkeypatch):
     assert not (no_keys / "out" / "2026-11-09_water.md").exists()
 
 
+def test_a_quiet_week_with_a_stale_source_fails_the_run(no_keys, monkeypatch, capsys):
+    """Nothing to send is not the same as a source that went stale: the freshness check decides."""
+    monkeypatch.setattr("story.send.send", lambda *a, **k: pytest.fail("sent a quiet week"))
+    monkeypatch.setattr("story.data.freshness_problems", lambda start: ["newest item is 40 days old"])
+    assert run.main(["--week", "2026-11-09", "--mode", "dry-run", "--out", "out"]) == HELD_EXIT
+    assert "newest item is 40 days old" in capsys.readouterr().err
+
+
+def test_a_rerun_writes_the_post_from_what_was_sent(no_keys, monkeypatch):
+    monkeypatch.setattr("story.send.send", lambda *a, **k: {
+        "action": "skipped: already sent or scheduled", "status": "sent", "subject": "Sent subject",
+        "body": "Sent body\n", "publish_date": "2026-11-23T14:00:00Z"})
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("BUTTONDOWN_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "parse", fake_claude.parse)
+    assert run.main(["--week", str(WEEK), "--mode", "send", "--out", "out"]) == 0
+    meta, body = posts.parse_front_matter((no_keys / "posts" / "water" / f"{WEEK}.md").read_text())
+    assert meta["subject"] == "Sent subject" and "Sent body" in body and meta["sent_at"] == "2026-11-23T14:00:00Z"
+
+
 def test_was_sent():
     assert posts.was_sent({"status": "about_to_send"})
     assert posts.was_sent({"action": "skipped: already sent or scheduled", "status": "sent"})

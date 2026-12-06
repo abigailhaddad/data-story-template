@@ -27,7 +27,7 @@ p.write_text(p.read_text().replace('GROUPS: dict[str, list[str]] = {',
 a = Path("src/story/actions.py")
 a.write_text(a.read_text().replace("RULES: list[tuple[str, str, int, bool]] = [",
                                    'RULES: list[tuple[str, str, int, bool]] = [\n    (r"^became law", "Became law", 9, False),'))
-Path("src/story/data.py").write_text('"""A newcomer\'s source, not written yet."""\n\n\ndef week(start):\n    return []\n')
+Path("src/story/data.py").write_text('"""A newcomer\'s source, not written yet."""\n\n\ndef week(start):\n    return []\n\n\ndef freshness_problems(start):\n    return []\n')
 for f in Path("data/sample").glob("*"):
     f.unlink()
 print("mutated:", cfg, "methods/my-topic.md", p, a, "src/story/data.py", "data/sample/")

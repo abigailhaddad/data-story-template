@@ -11,10 +11,10 @@ from __future__ import annotations
 import os
 
 import requests
+from topic_mail.core import DONE   # topic-mail's one list of "sent or sending" statuses
 
 API = "https://api.buttondown.com/v1"
 API_VERSION = "2026-04-01"
-DONE = {"about_to_send", "scheduled", "in_flight", "sent", "partially_sent", "resending", "throttled", "paused"}
 EVERYONE = {"filters": [], "groups": [], "predicate": "and"}
 
 
@@ -81,7 +81,15 @@ def whole_list(slug: str, subject: str, body: str, edition: str, mode: str,
     existing = find_edition(key, slug, edition)
     done = [e for e in existing if e.get("status") in DONE]
     if done:
-        return {"action": "skipped: already sent or scheduled", "id": done[0].get("id"), "status": done[0].get("status")}
+        e = done[0]   # subject, body and publish_date let posts.sent_copy save what readers got
+        return {"action": "skipped: already sent or scheduled", "id": e.get("id"), "status": e.get("status"),
+                "subject": e.get("subject"), "body": e.get("body"), "publish_date": e.get("publish_date")}
+    odd = [e for e in existing if e.get("status") != "draft"]
+    if odd:   # errored or a status Buttondown adds later: it may have reached subscribers, so neither send nor skip
+        raise SendError(f"{slug} {edition}: Buttondown has email {odd[0].get('id')} with status "
+                        f"{odd[0].get('status')!r}, which is neither sent nor a draft. It may have reached some "
+                        "subscribers, so nothing was sent. Look at it in Buttondown; delete it (or mark it sent) "
+                        "before rerunning.")
     drafts = [e for e in existing if e.get("status") == "draft"]
     payload = {"subject": subject, "body": body, "status": "draft", "filters": EVERYONE,
                "metadata": {"topic": slug, "edition": edition, "sent_by": "data-story-template"}}

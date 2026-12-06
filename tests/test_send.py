@@ -100,3 +100,19 @@ def test_refuses_a_list_with_no_blank_line_above_it(fake, mode):
 def test_a_list_after_a_blank_line_goes_through(fake):
     r = send.whole_list("water", "Subject", "*Decisions*\n\n- A v. B\n- C v. D\n", "2026-11-16", "draft")
     assert r["status"] == "draft"
+
+
+def test_an_errored_edition_stops_the_run(fake):
+    """An errored email may have reached some subscribers: no new draft, no send."""
+    fake.existing = [{"id": "em_0", "status": "errored", "metadata": {"topic": "water", "edition": "2026-11-16"}}]
+    with pytest.raises(send.SendError, match="errored"):
+        send.whole_list("water", "Subject", "Body", "2026-11-16", "send")
+    assert not any(c[0] in ("POST", "PATCH") for c in fake.calls)
+
+
+def test_a_skipped_edition_returns_what_was_sent(fake):
+    fake.existing = [{"id": "em_0", "status": "sent", "subject": "S0", "body": "B0", "publish_date": "2026-11-23T14:00:00Z",
+                      "metadata": {"topic": "water", "edition": "2026-11-16"}}]
+    r = send.whole_list("water", "Subject", "Body", "2026-11-16", "send")
+    from topic_mail import posts
+    assert posts.sent_copy(r, "Subject", "Body") == ("S0", "B0", "2026-11-23T14:00:00Z")
